@@ -7,6 +7,7 @@ import { vi } from "date-fns/locale";
 import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import {
   ClipboardList,
+  Download,
   History,
   Loader2,
   Pencil,
@@ -74,6 +75,7 @@ import {
   zeroRecipeProductStocks,
 } from "@/lib/products";
 import { isInventoryReceivable, productUsesRecipe } from "@/lib/recipe";
+import { downloadInventoryCsv } from "@/lib/inventoryExport";
 import { lineStockCostValue, summarizeInventory } from "@/lib/stock";
 import {
   buildStocktakeLine,
@@ -951,6 +953,30 @@ function InventoryContent() {
           value={loading ? 0 : inventorySummary.costValue}
           tone="brand"
         />
+        <button
+          type="button"
+          disabled={loading || !products.length}
+          onClick={() => {
+            try {
+              const { rows, filename } = downloadInventoryCsv(products);
+              if (!rows.length) {
+                showToast("Chưa có hàng tồn để xuất", "info");
+                return;
+              }
+              showToast(
+                `Đã tải ${filename} · ${rows.length} món`,
+                "success"
+              );
+            } catch (error) {
+              console.error(error);
+              showToast(error?.message || "Không xuất được file", "error");
+            }
+          }}
+          className="touch-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white text-sm font-bold text-slate-800 ring-1 ring-slate-200 disabled:opacity-50"
+        >
+          <Download className="h-4 w-4" aria-hidden />
+          Xuất file tồn kho (CSV)
+        </button>
         <div className="grid grid-cols-3 gap-2">
           <MetricTile
             label="Số món"
