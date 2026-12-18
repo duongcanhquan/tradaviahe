@@ -40,6 +40,7 @@ import {
   canViewDividends,
   canViewInvestmentCapital,
   homePathForRole,
+  normalizeRole,
   roleAtLeast,
 } from "@/lib/roles";
 
@@ -87,8 +88,15 @@ export function AuthProvider({ children }) {
             setProfile(null);
             return;
           }
-          rememberCachedRole(data.username || extractUsername(firebaseUser.email), data.role);
-          setProfile(data);
+          const normalized = {
+            ...data,
+            role: normalizeRole(data.role) || data.role,
+          };
+          rememberCachedRole(
+            normalized.username || extractUsername(firebaseUser.email),
+            normalized.role
+          );
+          setProfile(normalized);
         } catch (profileError) {
           // Firestore lỗi vẫn cho vào app với hồ sơ tạm — giữ role đã nhớ
           console.error("Auth profile fetch error:", profileError);
@@ -173,7 +181,7 @@ export function AuthProvider({ children }) {
     setProfile(null);
   };
 
-  const role = profile?.role || null;
+  const role = normalizeRole(profile?.role) || null;
 
   const value = useMemo(
     () => ({
@@ -188,6 +196,8 @@ export function AuthProvider({ children }) {
       isManager: role === "manager",
       isEmployee: role === "employee",
       isInvestor: role === "investor",
+      /** Chủ ĐT / Super Admin — được chỉnh tồn trên sổ */
+      canEditStockQty: roleAtLeast(role, "investor"),
       /** Kế thừa: Chủ ĐT có quyền admin; Quản lý có quyền nhân viên */
       hasAdminAccess: canManageUsers(role),
       hasManagerAccess: roleAtLeast(role, "manager"),

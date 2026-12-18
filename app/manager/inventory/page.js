@@ -87,6 +87,7 @@ import {
   summarizeStocktake,
 } from "@/lib/stocktake";
 import { commitStocktake } from "@/lib/stocktakeWrite";
+import { firestoreErrorMessage } from "@/lib/firestoreErrors";
 import { cn, formatCurrency, todayInputValue } from "@/lib/utils";
 
 /** Parse số tiền/giá nhập — giữ thập phân (0.5), bỏ khoảng trắng. */
@@ -191,6 +192,7 @@ function InventoryContent() {
     canSetInventoryCost,
     canStocktake,
     isSuperAdmin,
+    canEditStockQty,
   } = useAuth();
   const [products, setProducts] = useState([]);
   const [filter, setFilter] = useState("ingredient"); // all | ingredient | finished
@@ -580,8 +582,8 @@ function InventoryContent() {
           : { enabled: false },
         units: pack.units,
       };
-      if (isSuperAdmin) {
-        payload.inStock = Number(editForm.inStock) || 0;
+      if (canEditStockQty) {
+        payload.inStock = Math.max(0, Number(editForm.inStock) || 0);
       }
       await updateProduct(editing.id, payload);
       await recomputeRecipeCosts(products);
@@ -589,7 +591,10 @@ function InventoryContent() {
       setEditing(null);
     } catch (error) {
       console.error(error);
-      showToast(error?.message || "Sửa thất bại", "error");
+      showToast(
+        firestoreErrorMessage(error, "Sửa thất bại — kiểm tra quyền tài khoản"),
+        "error"
+      );
     } finally {
       setSavingEdit(false);
     }
@@ -1616,7 +1621,7 @@ function InventoryContent() {
               />
               </label>
             ) : null}
-            {isSuperAdmin ? (
+            {canEditStockQty ? (
               <label className="block">
                 <FieldLabel>
                   Tồn kho (theo {editForm.unit || "gốc"}
@@ -1636,7 +1641,12 @@ function InventoryContent() {
                   }
                 />
               </label>
-            ) : null}
+            ) : (
+              <p className="text-sm text-slate-500">
+                Đổi tồn: dùng tab <span className="font-bold">Kiểm kho</span>{" "}
+                (QL) hoặc nhờ Chủ ĐT / Super Admin.
+              </p>
+            )}
           </form>
       </BottomSheet>
 
