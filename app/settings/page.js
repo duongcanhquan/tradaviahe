@@ -238,6 +238,9 @@ function SettingsContent() {
         <p className="mt-3 inline-flex rounded-2xl bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-800">
           {displayRoleLabel(profile?.role)}
         </p>
+        <p className="mt-1 text-[11px] text-slate-400">
+          mã quyền: {profile?.role || "—"}
+        </p>
       </section>
 
       <section className="card-panel mb-6 space-y-4">

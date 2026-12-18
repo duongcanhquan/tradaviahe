@@ -196,8 +196,8 @@ export function AuthProvider({ children }) {
       isManager: role === "manager",
       isEmployee: role === "employee",
       isInvestor: role === "investor",
-      /** Chủ ĐT / Super Admin — được chỉnh tồn trên sổ */
-      canEditStockQty: roleAtLeast(role, "investor"),
+      /** QL+ / Chủ ĐT / SA — chỉnh tồn trên form sửa (cùng bậc Kiểm kho) */
+      canEditStockQty: roleAtLeast(role, "manager"),
       /** Kế thừa: Chủ ĐT có quyền admin; Quản lý có quyền nhân viên */
       hasAdminAccess: canManageUsers(role),
       hasManagerAccess: roleAtLeast(role, "manager"),

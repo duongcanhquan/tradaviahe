@@ -72,6 +72,7 @@ import {
   refreshProducts,
   removeCachedProduct,
   subscribeProducts,
+  setProductInStock,
   updateProduct,
   zeroRecipeProductStocks,
 } from "@/lib/products";
@@ -554,6 +555,7 @@ function InventoryContent() {
       if (!ok) return;
     }
     setSavingEdit(true);
+    const roleHint = role || profile?.role || "?";
     try {
       const baseCost = canSetInventoryCost
         ? parseUnitCostInput(editForm.cost)
@@ -567,6 +569,16 @@ function InventoryContent() {
         canSell: isFin,
         sellPrice,
       });
+      const stockQty = canEditStockQty
+        ? Math.max(0, Number(editForm.inStock) || 0)
+        : null;
+
+      // 1) Ghi tồn riêng trước — path hẹp, ít bị rules chặn
+      if (stockQty != null) {
+        await setProductInStock(editing.id, stockQty);
+      }
+
+      // 2) Sửa tên / giá / kiện (không đụng inStock lần nữa)
       const payload = {
         name: editForm.name.trim(),
         kind: isFin ? PRODUCT_KIND.FINISHED : PRODUCT_KIND.INGREDIENT,
@@ -580,19 +592,23 @@ function InventoryContent() {
         packaging: editForm.packEnabled
           ? pack.packaging
           : { enabled: false },
-        units: pack.units,
+        units: editForm.packEnabled ? pack.units || [] : [],
       };
-      if (canEditStockQty) {
-        payload.inStock = Math.max(0, Number(editForm.inStock) || 0);
-      }
       await updateProduct(editing.id, payload);
-      await recomputeRecipeCosts(products);
+      try {
+        await recomputeRecipeCosts(products);
+      } catch (recomputeErr) {
+        console.warn("recomputeRecipeCosts", recomputeErr);
+      }
       showToast(isFin ? "Đã sửa thành phẩm" : "Đã sửa nguyên liệu", "success");
       setEditing(null);
     } catch (error) {
       console.error(error);
       showToast(
-        firestoreErrorMessage(error, "Sửa thất bại — kiểm tra quyền tài khoản"),
+        firestoreErrorMessage(
+          error,
+          `Sửa thất bại (role: ${roleHint}) — đăng xuất rồi đăng nhập lại`
+        ),
         "error"
       );
     } finally {

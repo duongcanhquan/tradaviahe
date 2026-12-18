@@ -9,12 +9,26 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(request.auth.uid));
     }
 
-    // Chuẩn hóa role (một số hồ sơ cũ ghi "admin" = Chủ ĐT).
+    // Chuẩn hóa role (hồ sơ cũ: admin/owner/nhãn tiếng Việt)
     function userRole() {
       let r = signedIn() && userDoc().exists
         ? userDoc().data.role
         : '';
-      return r == 'admin' ? 'investor' : r;
+      return r in [
+          'admin', 'Admin', 'ADMIN',
+          'owner', 'Owner',
+          'chu_dau_tu', 'chu dau tu',
+          'Chủ đầu tư', 'Chủ Đầu Tư', 'chủ đầu tư', 'CHỦ ĐẦU TƯ',
+          'Investor', 'INVESTOR'
+        ]
+        ? 'investor'
+        : r in ['Quản lý', 'quan_ly', 'quan ly', 'Manager', 'MANAGER']
+        ? 'manager'
+        : r in ['Nhân viên', 'nhan_vien', 'nhan vien', 'Employee', 'EMPLOYEE', 'NV', 'nv']
+        ? 'employee'
+        : r in ['Super Admin', 'super_admin', 'SUPERADMIN', 'SA']
+        ? 'superadmin'
+        : r;
     }
 
     function isEmployeePlus() {
@@ -31,14 +45,6 @@ service cloud.firestore {
 
     function isSuperAdmin() {
       return userRole() == 'superadmin';
-    }
-
-    // QL+ được ghi tồn bất kỳ (≥ 0); NV chỉ được giảm khi bán POS.
-    function onlyStockFields() {
-      return request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['inStock', 'updatedAt'])
-        && request.resource.data.inStock is number
-        && request.resource.data.inStock >= 0;
     }
 
     // POS trừ tồn: NV chỉ giảm inStock (không tự tăng tồn / không đổi giá).
@@ -72,8 +78,7 @@ service cloud.firestore {
       allow create: if isManagerPlus();
       // QL+ sửa đầy đủ; NV chỉ giảm tồn khi bán POS
       allow update: if isManagerPlus()
-        || (isEmployeePlus() && onlyStockDecrease())
-        || (isManagerPlus() && onlyStockFields());
+        || (isEmployeePlus() && onlyStockDecrease());
       allow delete: if isInvestorPlus();
     }
 
