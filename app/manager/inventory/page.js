@@ -656,12 +656,15 @@ function InventoryContent() {
       canSetInventoryCost &&
       d.cost !== undefined &&
       String(d.cost).trim() !== "";
-    const catalogCost = Math.round(
-      (Number(product.cost) || 0) *
-        Math.max(1, Number(selectedUnit?.factor) || factor || 1) ||
-        Number(selectedUnit?.sellCost) ||
-        0
+    const unitFactor = Math.max(
+      1,
+      Number(selectedUnit?.factor) || factor || 1
     );
+    const fromCost = Math.round((Number(product.cost) || 0) * unitFactor);
+    const catalogCost =
+      fromCost > 0
+        ? fromCost
+        : Math.round(Number(selectedUnit?.sellCost) || 0);
     const nextCost = hasCost ? parseUnitCostInput(d.cost) : catalogCost;
     const payMethod = d.payMethod === "banking" ? "banking" : "cash";
     const fundSource =
@@ -792,6 +795,13 @@ function InventoryContent() {
   const handleStocktake = async () => {
     if (!canStocktake) {
       showToast("Quản lý mới được kiểm kho", "error");
+      return;
+    }
+    if (stocktakeSummary.mismatch > 0 && String(stocktakeNote || "").trim().length < 8) {
+      showToast(
+        "Có lệch tồn — ghi rõ lý do kiểm kho (ít nhất 8 ký tự)",
+        "error"
+      );
       return;
     }
     const targets = visible.filter(isStocktakeTarget);
@@ -977,6 +987,8 @@ function InventoryContent() {
         </section>
       ) : null}
 
+      {/* Giá trị tồn + xuất file: chỉ khi đang nhập hàng — tránh lẫn với kiểm kho */}
+      {!stocktakeOn ? (
       <section className="mb-4 grid grid-cols-1 gap-2">
         <StatCard
           label={
@@ -1125,8 +1137,9 @@ function InventoryContent() {
           </p>
         ) : null}
       </section>
+      ) : null}
 
-      {canManageProducts ? (
+      {canManageProducts && !stocktakeOn ? (
         <button
           type="button"
           onClick={() => {
@@ -1680,10 +1693,13 @@ function InventoryContent() {
 
       {stocktakeOn ? (
         <section className="mb-8 space-y-3">
+          <SectionHeader
+            title="Kiểm kho"
+            hint="Chỉ đếm số lượng · không trừ tiền"
+          />
           <p className="hint-line">
-            Kiểm kê số lượng theo đơn vị gốc. Ô trống = bỏ qua. Không đổi tiền,
-            không đổi giá vốn. Món pha không đếm — tồn nằm ở nguyên liệu và hàng
-            bán nguyên.
+            Đếm theo đơn vị gốc. Ô trống = bỏ qua món đó. Có lệch phải ghi lý do.
+            Món pha không đếm — đếm NL / hàng bán nguyên.
           </p>
           <div className="grid grid-cols-2 gap-2 text-sm">
             <MetricTile label="Đã đếm" value={stocktakeSummary.counted} />
@@ -1785,17 +1801,32 @@ function InventoryContent() {
             })
           )}
           <label className="block">
-            <FieldLabel optional>Ghi chú</FieldLabel>
+            <FieldLabel>
+              Lý do kiểm kho
+              {stocktakeSummary.mismatch > 0 ? " (bắt buộc)" : ""}
+            </FieldLabel>
             <input
               className="field-input"
               value={stocktakeNote}
               onChange={(e) => setStocktakeNote(e.target.value)}
-              placeholder="VD: Kiểm sau setup lại CT mì"
+              placeholder="VD: Đếm lại sau nhập sáng / vỡ / thất thoát"
+              required={stocktakeSummary.mismatch > 0}
             />
+            {stocktakeSummary.mismatch > 0 &&
+            String(stocktakeNote || "").trim().length < 8 ? (
+              <p className="mt-1 text-xs font-medium text-rose-600">
+                Có lệch — ghi rõ lý do (≥ 8 ký tự) trước khi lưu.
+              </p>
+            ) : null}
           </label>
           <button
             type="button"
-            disabled={savingTake || stocktakeSummary.mismatch === 0}
+            disabled={
+              savingTake ||
+              stocktakeSummary.mismatch === 0 ||
+              (stocktakeSummary.mismatch > 0 &&
+                String(stocktakeNote || "").trim().length < 8)
+            }
             onClick={handleStocktake}
             className="touch-btn h-14 w-full gap-2 bg-brand-700 text-sm text-white disabled:opacity-50"
           >
@@ -1813,7 +1844,10 @@ function InventoryContent() {
         </section>
       ) : (
       <section className="mb-8 space-y-3">
-        <SectionHeader title="Nhập thêm vào món có sẵn" />
+        <SectionHeader
+          title="Nhập hàng"
+          hint="Chọn đơn vị lẻ/thùng rồi nhập SL — không để trống"
+        />
         {loading ? (
           <div className="card-panel h-24 animate-pulse bg-white/80" />
         ) : visible.length === 0 ? (
@@ -1867,18 +1901,18 @@ function InventoryContent() {
             const previewFactor = isPackUnit
               ? packFactorTyped
               : Math.max(1, Number(selectedUnit?.factor) || 1);
+            const previewFromCost =
+              selectedUnit && previewFactor > 0
+                ? Math.round((Number(product.cost) || 0) * previewFactor)
+                : 0;
             const previewCost =
               canSetInventoryCost &&
               d.cost !== undefined &&
               String(d.cost).trim() !== ""
                 ? parseUnitCostInput(d.cost)
-                : selectedUnit && previewFactor > 0
-                  ? Math.round(
-                      (Number(product.cost) || 0) * previewFactor ||
-                        Number(selectedUnit?.sellCost) ||
-                        0
-                    )
-                  : 0;
+                : previewFromCost > 0
+                  ? previewFromCost
+                  : Math.round(Number(selectedUnit?.sellCost) || 0);
             return (
               <article key={product.id} className="card-panel space-y-3">
                 <div className="flex items-start justify-between gap-2">

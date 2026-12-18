@@ -31,6 +31,12 @@ service cloud.firestore {
       return userRole() == 'superadmin';
     }
 
+    // POS trừ/hoàn tồn: NV chỉ được sửa inStock (+ updatedAt), không đổi giá/tên.
+    function onlyStockFields() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['inStock', 'updatedAt']);
+    }
+
     // Map tên đăng nhập → Auth (cần đọc trước khi login)
     match /login_index/{username} {
       allow read: if true;
@@ -39,7 +45,6 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if signedIn();
-      // Tự sửa hồ sơ (không đổi role). Gán role: Chủ ĐT / SA.
       allow create: if isInvestorPlus();
       allow update: if isSuperAdmin()
         || (isInvestorPlus() && request.resource.data.role != 'superadmin')
@@ -51,7 +56,10 @@ service cloud.firestore {
 
     match /products/{id} {
       allow read: if signedIn();
-      allow create, update: if isManagerPlus();
+      allow create: if isManagerPlus();
+      // QL+ sửa đầy đủ; NV chỉ trừ/hoàn tồn khi bán/xóa bill
+      allow update: if isManagerPlus()
+        || (isEmployeePlus() && onlyStockFields());
       allow delete: if isInvestorPlus();
     }
 
@@ -62,7 +70,6 @@ service cloud.firestore {
 
     match /transactions/{id} {
       allow read: if signedIn();
-      // NV+ tạo phiếu (POS / quỹ). Sửa·xóa: Chủ ĐT / SA.
       allow create: if isEmployeePlus();
       allow update, delete: if isInvestorPlus();
     }
@@ -98,7 +105,7 @@ service cloud.firestore {
       allow update, delete: if isInvestorPlus();
     }
 
-    // Khác: chỉ Super Admin (tránh mở rộng quyền vô tình)
+    // Khác: chỉ Super Admin
     match /{document=**} {
       allow read, write: if isSuperAdmin();
     }

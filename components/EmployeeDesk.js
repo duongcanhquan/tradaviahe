@@ -526,6 +526,10 @@ export default function EmployeeDesk() {
               );
               const active = qty > 0;
               const flashing = flashId === product.id;
+              const recipeItem = productUsesRecipe(product);
+              const stockQty = Number(product.inStock) || 0;
+              const stockOut = !recipeItem && stockQty <= 0;
+              const stockLow = !recipeItem && stockQty > 0 && stockQty <= 5;
 
               return (
                 <div
@@ -535,7 +539,9 @@ export default function EmployeeDesk() {
                     multiUnit ? "min-h-[6rem]" : "min-h-[5.5rem]",
                     active
                       ? "ring-2 ring-brand-700 shadow-soft"
-                      : "ring-slate-200",
+                      : stockOut
+                        ? "ring-rose-200 opacity-75"
+                        : "ring-slate-200",
                     flashing && "scale-[0.98] bg-brand-50"
                   )}
                 >
@@ -580,7 +586,16 @@ export default function EmployeeDesk() {
                       <div className="flex min-w-0 flex-1 flex-col justify-center px-3 py-2">
                         <button
                           type="button"
-                          onClick={() => changeQty(product.id, 1)}
+                          onClick={() => {
+                            if (stockOut) {
+                              showToast(
+                                `Hết “${product.name}” trên sổ — nhập hàng hoặc kiểm kho`,
+                                "error"
+                              );
+                              return;
+                            }
+                            changeQty(product.id, 1);
+                          }}
                           className="w-full text-left active:opacity-80"
                         >
                           <div className="flex items-start justify-between gap-1">
@@ -606,6 +621,15 @@ export default function EmployeeDesk() {
                               </span>
                             ) : null}
                           </p>
+                          {stockOut ? (
+                            <p className="mt-0.5 text-xs font-bold text-rose-600">
+                              Hết hàng
+                            </p>
+                          ) : stockLow ? (
+                            <p className="mt-0.5 text-xs font-bold text-amber-700">
+                              Sắp hết · còn {stockQty}
+                            </p>
+                          ) : null}
                         </button>
                         {multiUnit ? (
                           <div className="mt-1.5 flex flex-wrap gap-1">
@@ -633,8 +657,17 @@ export default function EmployeeDesk() {
                         <button
                           type="button"
                           aria-label={`Thêm ${product.name}`}
-                          disabled={submitting}
-                          onClick={() => changeQty(product.id, 1)}
+                          disabled={submitting || stockOut}
+                          onClick={() => {
+                            if (stockOut) {
+                              showToast(
+                                `Hết “${product.name}” trên sổ — nhập hàng hoặc kiểm kho`,
+                                "error"
+                              );
+                              return;
+                            }
+                            changeQty(product.id, 1);
+                          }}
                           className="flex flex-1 items-center justify-center bg-brand-700 text-white active:bg-brand-800 disabled:opacity-50"
                         >
                           <Plus className="h-5 w-5" strokeWidth={2.5} />
