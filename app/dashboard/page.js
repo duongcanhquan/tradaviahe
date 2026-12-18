@@ -33,7 +33,11 @@ import {
 } from "@/lib/liveCollection";
 import { deleteSaleTransaction } from "@/lib/sales";
 import { summarizeShopPnl } from "@/lib/pnl";
-import { productsByIdMap, subscribeProducts } from "@/lib/products";
+import {
+  productsByIdMap,
+  refreshProducts,
+  subscribeProducts,
+} from "@/lib/products";
 import { isGoodsIncome, sumGoodsIncomeByMethod } from "@/lib/receipts";
 import { isShopOperatingExpense } from "@/lib/expenses";
 import { shopTillBalance } from "@/lib/shopFundCloseMath";
@@ -124,6 +128,7 @@ function DashboardContent() {
 
   useEffect(() => {
     // Cần cả NL + món bán để tính COGS công thức theo giá vốn hiện tại.
+    // refreshProducts: tránh cache 8h làm lãi “live” lệch giá vốn mới.
     const unsubProducts = subscribeProducts(
       (list) => setProducts(list.filter((p) => p.active !== false)),
       (error) => {
@@ -131,6 +136,9 @@ function DashboardContent() {
         showToast(firestoreErrorMessage(error, "Không tải được giá vốn"), "error");
       }
     );
+    refreshProducts().catch((error) => {
+      console.error(error);
+    });
     return () => unsubProducts();
   }, [showToast]);
 
@@ -302,7 +310,10 @@ function DashboardContent() {
   }, [recentPage, recentTotalPages]);
 
   return (
-    <AppShell title="Đối soát" subtitle="Doanh thu bán trong kỳ">
+    <AppShell
+      title="Đối soát"
+      subtitle="Doanh thu bán · riêng với két và lãi gộp"
+    >
       <section className="glass-panel mb-4 p-3">
         <div className="grid grid-cols-4 gap-2">
           {PERIOD_BUTTONS.map((item) => {
@@ -416,19 +427,12 @@ function DashboardContent() {
       </section>
 
       <section className="glass-panel mb-4 space-y-3 border-sky-200/70 p-3">
-        <SectionHeader title="Tổng kết kỳ" hint={selectedRange.shortLabel} />
+        <SectionHeader
+          title="Két cửa hàng"
+          hint={selectedRange.shortLabel || "Theo kỳ đã chọn"}
+        />
 
         <div className="grid grid-cols-2 gap-2">
-          <StatCard
-            label="Thu TM"
-            value={loadingTx ? 0 : periodTotals.cash}
-            tone="success"
-          />
-          <StatCard
-            label="Thu CK"
-            value={loadingTx ? 0 : periodTotals.banking}
-            tone="brand"
-          />
           <StatCard
             label="Chi quỹ"
             value={loadingTx ? 0 : periodTotals.expense}
@@ -441,8 +445,18 @@ function DashboardContent() {
           />
         </div>
         <p className="text-xs leading-snug text-slate-600">
-          Két = nạp quỹ + thu tiền mặt − chi. Thu chuyển khoản vào vốn, không vào
+          Két = nạp quỹ + thu tiền mặt − chi. Thu CK (ô trên) vào vốn, không vào
           két.
+          {periodTotals.fundIn > 0 ? (
+            <>
+              {" "}
+              Nạp quỹ kỳ này:{" "}
+              <span className="font-semibold text-emerald-700">
+                <Money amount={periodTotals.fundIn} />
+              </span>
+              .
+            </>
+          ) : null}
         </p>
       </section>
 
@@ -466,11 +480,6 @@ function DashboardContent() {
             value={loadingTx ? 0 : periodPnl.grossMargin}
             tone="success"
           />
-          <StatCard
-            label="Lãi kinh doanh"
-            value={loadingTx ? 0 : periodPnl.operatingProfit}
-            tone="brand"
-          />
         </div>
         {!loadingTx && periodPnl.revenue > 0 && periodPnl.cogs === 0 ? (
           <p className="alert-soft text-xs">
@@ -480,15 +489,6 @@ function DashboardContent() {
         {!loadingTx && periodPnl.cogsEstimated ? (
           <p className="rounded-2xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600 ring-1 ring-slate-100">
             Một phần bill dùng giá vốn cũ (món đã xóa khỏi sổ).
-          </p>
-        ) : null}
-        {periodTotals.fundIn > 0 ? (
-          <p className="rounded-2xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600 ring-1 ring-slate-100">
-            Nạp quỹ:{" "}
-            <span className="font-semibold text-emerald-700">
-              <Money amount={periodTotals.fundIn} />
-            </span>{" "}
-            (không tính doanh thu)
           </p>
         ) : null}
       </section>

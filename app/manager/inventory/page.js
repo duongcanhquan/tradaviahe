@@ -51,12 +51,12 @@ import { CAPITAL_COLLECTION } from "@/lib/shareholderCapital";
 import {
   buildIngredientPackUnits,
   defaultIngredientPackHint,
-  defaultReceiveUnit,
   deriveReceiveCostUpdate,
   findUnit,
   largestPackUnit,
   normalizeProductUnits,
   receiveUnitChoices,
+  receiveUnitNeedsPackFactor,
   withReceivePack,
 } from "@/lib/packaging";
 import {
@@ -625,14 +625,28 @@ function InventoryContent() {
     const d = drafts[product.id] || {};
     const addQty = Number(d.addQty) || 0;
     const choices = receiveUnitChoices(product);
-    const picked =
-      choices.find((u) => u.id === d.unitId) ||
-      [...choices].sort((a, b) => b.factor - a.factor)[0] ||
-      defaultReceiveUnit(product);
-    const isPack = Number(picked?.factor) > 1;
-    const factor = isPack
-      ? Math.max(0, Math.round(Number(d.packFactor) || picked?.factor || 0))
-      : 1;
+    const unitIdRaw = String(d.unitId || "").trim();
+    if (addQty > 0 && !unitIdRaw) {
+      showToast("Chọn đơn vị nhập (lẻ / thùng / kiện) — không để trống", "error");
+      return;
+    }
+    const picked = choices.find((u) => u.id === unitIdRaw);
+    if (addQty > 0 && !picked) {
+      showToast("Chọn đơn vị nhập hợp lệ", "error");
+      return;
+    }
+    const isPack = receiveUnitNeedsPackFactor(picked);
+    const typedFactor = Math.round(Number(d.packFactor) || 0);
+    const factor = isPack ? typedFactor : 1;
+    if (addQty > 0 && isPack && factor < 2) {
+      showToast(
+        `Nhập 1 ${picked?.label || "kiện"} = bao nhiêu ${
+          product.packaging?.baseUnit || product.unit || "đv"
+        } (vd 24, 30) — không để trống`,
+        "error"
+      );
+      return;
+    }
     const { product: ready, unitId } = withReceivePack(product, {
       unitLabel: picked?.label,
       packFactor: factor,
@@ -643,9 +657,9 @@ function InventoryContent() {
       d.cost !== undefined &&
       String(d.cost).trim() !== "";
     const catalogCost = Math.round(
-      Number(selectedUnit?.sellCost) ||
-        (Number(product.cost) || 0) *
-          Math.max(1, Number(selectedUnit?.factor) || 1) ||
+      (Number(product.cost) || 0) *
+        Math.max(1, Number(selectedUnit?.factor) || factor || 1) ||
+        Number(selectedUnit?.sellCost) ||
         0
     );
     const nextCost = hasCost ? parseUnitCostInput(d.cost) : catalogCost;
@@ -674,11 +688,6 @@ function InventoryContent() {
           : "Chưa có giá vốn trên sổ — nhờ Chủ đầu tư / Super Admin ghi giá trước",
         "error"
       );
-      return;
-    }
-
-    if (addQty > 0 && isPack && factor < 2) {
-      showToast("Nhập số lẻ trong 1 thùng (vd 24 chai, 30 gói)", "error");
       return;
     }
 
@@ -1841,33 +1850,35 @@ function InventoryContent() {
             const busy = savingId === product.id;
             const packaging = normalizeProductUnits(product);
             const receiveUnits = receiveUnitChoices(product);
-            const selectedUnit =
-              receiveUnits.find((unit) => unit.id === d.unitId) ||
-              [...receiveUnits].sort((a, b) => b.factor - a.factor)[0] ||
-              defaultReceiveUnit(product);
-            const isPackUnit = Number(selectedUnit?.factor) > 1;
-            const packFactor = isPackUnit
-              ? Math.max(
-                  1,
-                  Math.round(
-                    Number(d.packFactor) || Number(selectedUnit?.factor) || 1
-                  )
-                )
-              : 1;
-            const baseQtyPreview = Math.round(
-              (Number(d.addQty) || 0) * packFactor
+            const selectedUnit = receiveUnits.find(
+              (unit) => unit.id === d.unitId
             );
+            const isPackUnit = receiveUnitNeedsPackFactor(selectedUnit);
+            const packFactorTyped = Math.round(Number(d.packFactor) || 0);
+            const packFactor = isPackUnit
+              ? packFactorTyped
+              : selectedUnit
+                ? 1
+                : 0;
+            const baseQtyPreview =
+              selectedUnit && packFactor > 0
+                ? Math.round((Number(d.addQty) || 0) * packFactor)
+                : 0;
+            const previewFactor = isPackUnit
+              ? packFactorTyped
+              : Math.max(1, Number(selectedUnit?.factor) || 1);
             const previewCost =
               canSetInventoryCost &&
               d.cost !== undefined &&
               String(d.cost).trim() !== ""
                 ? parseUnitCostInput(d.cost)
-                : Math.round(
-                    Number(selectedUnit?.sellCost) ||
-                      (Number(product.cost) || 0) *
-                        Math.max(1, Number(selectedUnit?.factor) || 1) ||
-                      0
-                  );
+                : selectedUnit && previewFactor > 0
+                  ? Math.round(
+                      (Number(product.cost) || 0) * previewFactor ||
+                        Number(selectedUnit?.sellCost) ||
+                        0
+                    )
+                  : 0;
             return (
               <article key={product.id} className="card-panel space-y-3">
                 <div className="flex items-start justify-between gap-2">
@@ -1953,36 +1964,44 @@ function InventoryContent() {
                     <FieldLabel>Đơn vị nhập</FieldLabel>
                     <select
                       className="field-input"
-                      value={d.unitId || selectedUnit?.id || ""}
+                      value={d.unitId || ""}
                       onChange={(e) => {
                         const next = receiveUnits.find(
                           (unit) => unit.id === e.target.value
                         );
                         setDraft(product.id, {
                           unitId: e.target.value,
-                          packFactor:
-                            Number(next?.factor) > 1
-                              ? String(next.factor)
-                              : "",
+                          // Không gắn sẵn hệ số — tự nhập khi chọn kiện
+                          packFactor: "",
+                          addQty: d.addQty ?? "",
                         });
+                        void next;
                       }}
                     >
+                      <option value="">— Chọn lẻ / thùng —</option>
                       {receiveUnits.map((unit) => (
                         <option key={unit.id} value={unit.id}>
                           {unit.label}
-                          {unit.factor > 1 ? ` (×${unit.factor})` : " · lẻ"}
+                          {unit.factor === 1
+                            ? " · lẻ"
+                            : unit.factor > 1
+                              ? ` (sổ ×${unit.factor})`
+                              : " · kiện"}
                         </option>
                       ))}
                     </select>
                   </label>
                   <label className="block">
-                    <FieldLabel>Số {selectedUnit?.label || "đv"}</FieldLabel>
+                    <FieldLabel>
+                      Số {selectedUnit?.label || "…"}
+                    </FieldLabel>
                     <input
                       type="number"
                       inputMode="numeric"
                       min="0"
                       className="field-input money"
-                      placeholder="0"
+                      placeholder={selectedUnit ? "SL" : "Chọn ĐV trước"}
+                      disabled={!selectedUnit}
                       value={d.addQty ?? ""}
                       onChange={(e) =>
                         setDraft(product.id, { addQty: e.target.value })
@@ -1992,20 +2011,20 @@ function InventoryContent() {
                   {isPackUnit ? (
                     <label className="block col-span-2">
                       <FieldLabel>
-                        1 {selectedUnit?.label || "thùng"} = ? (
-                        {packaging.baseUnit})
+                        1 {selectedUnit?.label || "kiện"} = bao nhiêu{" "}
+                        {packaging.baseUnit}?
                       </FieldLabel>
                       <input
                         type="number"
                         inputMode="numeric"
                         min="2"
                         className="field-input money"
-                        placeholder={String(selectedUnit?.factor || 24)}
-                        value={
-                          d.packFactor !== undefined && d.packFactor !== ""
-                            ? d.packFactor
-                            : String(selectedUnit?.factor || "")
+                        placeholder={
+                          Number(selectedUnit?.factor) > 1
+                            ? `vd ${selectedUnit.factor} (bắt buộc nhập)`
+                            : "vd 24, 30 — bắt buộc nhập"
                         }
+                        value={d.packFactor ?? ""}
                         onChange={(e) =>
                           setDraft(product.id, { packFactor: e.target.value })
                         }
@@ -2046,7 +2065,12 @@ function InventoryContent() {
                     )}
                     {(() => {
                       const qty = Number(d.addQty) || 0;
-                      if (qty <= 0 || !selectedUnit || previewCost <= 0) {
+                      if (
+                        qty <= 0 ||
+                        !selectedUnit ||
+                        previewCost <= 0 ||
+                        (isPackUnit && packFactor < 2)
+                      ) {
                         return null;
                       }
                       let preview = null;
@@ -2149,10 +2173,10 @@ function InventoryContent() {
                       Chuyển khoản
                     </FilterChip>
                   </ChipRow>
-                  {Number(d.addQty) > 0 ? (
+                  {Number(d.addQty) > 0 && selectedUnit && (!isPackUnit || packFactor >= 2) ? (
                     <p className="text-sm font-bold text-rose-800">
                       Nhập {Number(d.addQty) || 0}{" "}
-                      {selectedUnit?.label || product.unit || "đv"}
+                      {selectedUnit.label}
                       {packFactor > 1
                         ? ` × ${packFactor} ${packaging.baseUnit}`
                         : ""}{" "}

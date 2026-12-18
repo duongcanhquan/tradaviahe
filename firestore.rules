@@ -1,13 +1,106 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Cho phép đọc map tên đăng nhập → Auth (trước khi login)
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userRole() {
+      return signedIn() && userDoc().exists
+        ? userDoc().data.role
+        : '';
+    }
+
+    function isEmployeePlus() {
+      return userRole() in ['employee', 'manager', 'investor', 'superadmin'];
+    }
+
+    function isManagerPlus() {
+      return userRole() in ['manager', 'investor', 'superadmin'];
+    }
+
+    function isInvestorPlus() {
+      return userRole() in ['investor', 'superadmin'];
+    }
+
+    function isSuperAdmin() {
+      return userRole() == 'superadmin';
+    }
+
+    // Map tên đăng nhập → Auth (cần đọc trước khi login)
     match /login_index/{username} {
       allow read: if true;
-      allow write: if request.auth != null;
+      allow write: if isInvestorPlus();
     }
+
+    match /users/{userId} {
+      allow read: if signedIn();
+      // Tự sửa hồ sơ (không đổi role). Gán role: Chủ ĐT / SA.
+      allow create: if isInvestorPlus();
+      allow update: if isSuperAdmin()
+        || (isInvestorPlus() && request.resource.data.role != 'superadmin')
+        || (signedIn()
+          && request.auth.uid == userId
+          && request.resource.data.role == resource.data.role);
+      allow delete: if isSuperAdmin();
+    }
+
+    match /products/{id} {
+      allow read: if signedIn();
+      allow create, update: if isManagerPlus();
+      allow delete: if isInvestorPlus();
+    }
+
+    match /product_groups/{id} {
+      allow read: if signedIn();
+      allow write: if isManagerPlus();
+    }
+
+    match /transactions/{id} {
+      allow read: if signedIn();
+      // NV+ tạo phiếu (POS / quỹ). Sửa·xóa: Chủ ĐT / SA.
+      allow create: if isEmployeePlus();
+      allow update, delete: if isInvestorPlus();
+    }
+
+    match /shareholder_capital/{id} {
+      allow read: if isInvestorPlus();
+      allow write: if isSuperAdmin();
+    }
+
+    match /shareholder_receipts/{id} {
+      allow read: if isInvestorPlus();
+      allow write: if isInvestorPlus();
+    }
+
+    match /settings/{id} {
+      allow read: if signedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    match /stats/{id} {
+      allow read: if signedIn();
+      allow write: if isEmployeePlus();
+    }
+
+    match /shop_fund_closes/{id} {
+      allow read: if isManagerPlus();
+      allow write: if isInvestorPlus();
+    }
+
+    match /stocktakes/{id} {
+      allow read: if isManagerPlus();
+      allow create: if isManagerPlus();
+      allow update, delete: if isInvestorPlus();
+    }
+
+    // Khác: chỉ Super Admin (tránh mở rộng quyền vô tình)
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if isSuperAdmin();
     }
   }
 }

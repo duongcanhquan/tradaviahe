@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { format } from "date-fns";
 import {
@@ -33,7 +33,7 @@ import {
 import { firestoreErrorMessage } from "@/lib/firestoreErrors";
 import {
   subscribeCollection,
-  readTransactionsInRange,
+  readAllTransactionsInRange,
 } from "@/lib/liveCollection";
 import {
   filterShareholderCapitalEntries,
@@ -44,7 +44,11 @@ import {
   calculateMonthlyReport,
 } from "@/lib/monthly";
 import { summarizeShopPnl } from "@/lib/pnl";
-import { productsByIdMap, subscribeProducts } from "@/lib/products";
+import {
+  productsByIdMap,
+  refreshProducts,
+  subscribeProducts,
+} from "@/lib/products";
 import {
   RECEIPT_METHODS,
   addShareholderReceipt,
@@ -104,7 +108,6 @@ function MonthlyContent() {
   const [loadingSettings, setLoadingSettings] = useState(true);
   const [loadingReceipts, setLoadingReceipts] = useState(true);
   const [savingReceipt, setSavingReceipt] = useState(false);
-  const warnedTxCap = useRef(false);
 
   const [receiptName, setReceiptName] = useState("");
   const [receiptAmount, setReceiptAmount] = useState("");
@@ -127,20 +130,12 @@ function MonthlyContent() {
   useEffect(() => {
     if (!monthAsked) return undefined;
     let cancelled = false;
-    warnedTxCap.current = false;
     setLoadingTx(true);
-    readTransactionsInRange(dateFrom, dateTo)
+    readAllTransactionsInRange(dateFrom, dateTo)
       .then((list) => {
         if (cancelled) return;
         setAllTx(list);
         setLoadingTx(false);
-        if (list.length >= 2000 && !warnedTxCap.current) {
-          warnedTxCap.current = true;
-          showToast(
-            "Tháng này vượt 2000 phiếu. Số liệu có thể thiếu.",
-            "error"
-          );
-        }
       })
       .catch((error) => {
         if (cancelled) return;
@@ -158,6 +153,7 @@ function MonthlyContent() {
       (list) => setProducts(list),
       () => setProducts([])
     );
+    refreshProducts().catch(() => {});
     return () => unsub();
   }, []);
 
@@ -448,15 +444,19 @@ function MonthlyContent() {
             />
 
             <StatCard
-              label="Lợi nhuận gộp"
+              label="Thu − chi"
               value={report.grossProfit}
               tone={report.isLoss ? "danger" : "brand"}
             />
             {report.isLoss ? (
               <p className="alert-soft font-semibold">
-                Tháng này lỗ, không chia
+                Tháng này lỗ (thu − chi ≤ 0), không chia
               </p>
             ) : null}
+            <p className="text-xs leading-snug text-slate-600">
+              Thu − chi = doanh thu − chi quỹ (không trừ giá vốn). Lãi gộp theo
+              giá vốn xem khối bên dưới.
+            </p>
 
             <div className="grid grid-cols-2 gap-2 text-sm">
               <div className="card-panel !p-3">
@@ -492,10 +492,8 @@ function MonthlyContent() {
             </div>
 
             <div className="card-panel space-y-3">
-              <h3 className="section-title mb-0">
-                Tham khảo · Lãi kinh doanh
-              </h3>
-              <div className="grid grid-cols-3 gap-2 text-sm">
+              <h3 className="section-title mb-0">Tham khảo · Lãi gộp</h3>
+              <div className="grid grid-cols-2 gap-2 text-sm">
                 <div className="card-panel !p-3">
                   <p className="text-xs text-slate-500">Giá vốn</p>
                   <p className="money mt-1 text-lg font-bold text-rose-700">
@@ -508,15 +506,10 @@ function MonthlyContent() {
                     <Money amount={shopPnl.grossMargin} />
                   </p>
                 </div>
-                <div className="card-panel !p-3">
-                  <p className="text-xs text-slate-500">Lãi KD</p>
-                  <p className="money mt-1 text-lg font-bold text-brand-800">
-                    <Money amount={shopPnl.operatingProfit} />
-                  </p>
-                </div>
               </div>
               <p className="text-sm text-slate-500">
-                Cổ tức dưới đây vẫn theo Thu − chi (Lens 1).
+                Lãi gộp = doanh thu − giá vốn. Cổ tức dưới đây vẫn theo Thu −
+                chi.
               </p>
             </div>
           </section>
