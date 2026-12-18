@@ -510,13 +510,21 @@ function ProductsContent() {
           .trim() || "cái";
       const price = field === "price" ? Number(value) || 0 : Number(f.price) || 0;
       const cost = field === "cost" ? Number(value) || 0 : Number(f.cost) || 0;
+      let units = ensureBaseUnitRow(f.units, baseUnit, price, cost);
+      // Đổi giá vốn gốc → đồng bộ sellCost mọi kiện (cost × hệ số).
+      if (field === "cost" && canSetInventoryCost) {
+        units = units.map((u) => ({
+          ...u,
+          sellCost: Math.round(cost * Math.max(1, Number(u.factor) || 1)),
+        }));
+      }
       return {
         ...next,
         unit: baseUnit,
         price: field === "price" ? value : f.price,
         cost: field === "cost" ? value : f.cost,
         packaging: { ...f.packaging, baseUnit },
-        units: ensureBaseUnitRow(f.units, baseUnit, price, cost),
+        units,
       };
     });
   };
@@ -623,15 +631,85 @@ function ProductsContent() {
         : form.kind === PRODUCT_KIND.FINISHED
           ? recipePreview.unitCost
           : Number(form.cost) || 0;
-      // Quản lý được set giá khi tạo mới; sửa giá vốn hàng đã có thì chỉ Chủ ĐT / SA.
-      if (editingId && prev) {
-        if (!canSetInventoryCost && form.kind === PRODUCT_KIND.INGREDIENT) {
+      // Giá vốn chỉ Chủ ĐT / Super Admin ghi — cả lúc tạo lẫn sửa.
+      if (!canSetInventoryCost) {
+        if (editingId && prev) {
           nextCost = Number(prev.cost) || 0;
-        }
-        if (!canSetInventoryCost && boughtFinished) {
-          nextCost = Number(prev.cost) || 0;
+        } else if (
+          form.kind === PRODUCT_KIND.INGREDIENT ||
+          boughtFinished
+        ) {
+          nextCost = 0;
         }
       }
+
+      let nextUnits = Array.isArray(form.units) ? form.units : [];
+      if (allowPack) {
+        if (!canSetInventoryCost) {
+          const prevById = Object.fromEntries(
+            (Array.isArray(prev?.units) ? prev.units : []).map((u) => [
+              String(u.id),
+              u,
+            ])
+          );
+          nextUnits = nextUnits.map((u) => ({
+            ...u,
+            sellCost: editingId
+              ? Math.max(
+                  0,
+                  Math.round(Number(prevById[String(u.id)]?.sellCost) || 0)
+                )
+              : 0,
+          }));
+        } else {
+          // Admin: sellCost kiện luôn = cost gốc × hệ số.
+          nextUnits = nextUnits.map((u) => ({
+            ...u,
+            sellCost: Math.round(
+              nextCost * Math.max(1, Number(u.factor) || 1)
+            ),
+          }));
+        }
+      }
+
+      const nextRecipe =
+        form.kind === PRODUCT_KIND.FINISHED && !boughtFinished
+          ? form.recipe.map((l) => {
+              if (l.virtual) {
+                let unitCost = Math.max(
+                  0,
+                  Math.round(Number(l.unitCost) || 0)
+                );
+                if (!canSetInventoryCost) {
+                  const prevLine = (Array.isArray(prev?.recipe)
+                    ? prev.recipe
+                    : []
+                  ).find(
+                    (x) =>
+                      x?.virtual &&
+                      String(x.name || "").trim() ===
+                        String(l.name || "").trim()
+                  );
+                  unitCost = editingId
+                    ? Math.max(0, Math.round(Number(prevLine?.unitCost) || 0))
+                    : 0;
+                }
+                return {
+                  virtual: true,
+                  name: String(l.name || "").trim(),
+                  qty: Number(l.qty) || 0,
+                  unitCost,
+                  productId: "",
+                };
+              }
+              return {
+                productId: l.productId,
+                qty: Number(l.qty) || 0,
+                unitId: l.unitId || "",
+                virtual: false,
+              };
+            })
+          : [];
 
       const payload = {
         name: form.name,
@@ -658,26 +736,8 @@ function ProductsContent() {
                   "cái",
               }
             : { enabled: false },
-        units: Array.isArray(form.units) ? form.units : [],
-        recipe:
-          form.kind === PRODUCT_KIND.FINISHED && !boughtFinished
-            ? form.recipe.map((l) =>
-                l.virtual
-                  ? {
-                      virtual: true,
-                      name: String(l.name || "").trim(),
-                      qty: Number(l.qty) || 0,
-                      unitCost: Math.max(0, Math.round(Number(l.unitCost) || 0)),
-                      productId: "",
-                    }
-                  : {
-                      productId: l.productId,
-                      qty: Number(l.qty) || 0,
-                      unitId: l.unitId || "",
-                      virtual: false,
-                    }
-              )
-            : [],
+        units: nextUnits,
+        recipe: nextRecipe,
         _productsById: byId,
       };
 
@@ -1500,17 +1560,17 @@ function ProductsContent() {
                   type="number"
                   min="0"
                   step="any"
-                  required={!editingId || canSetInventoryCost}
-                  disabled={Boolean(editingId) && !canSetInventoryCost}
+                  required={canSetInventoryCost}
+                  disabled={!canSetInventoryCost}
                   className="field-input money"
                   value={form.cost}
                   onChange={(e) => updateBaseUnitField("cost", e.target.value)}
                   placeholder="vd: 2 hoặc 0.5"
                 />
-                {editingId && !canSetInventoryCost ? (
+                {!canSetInventoryCost ? (
                   <p className="mt-1 text-xs text-slate-500">
-                    Đổi giá vốn hàng đã có: chỉ Chủ đầu tư / Super Admin. Khi
-                    nhập hàng cũng dùng giá trên sổ.
+                    Chỉ Chủ đầu tư / Super Admin ghi giá vốn. Quản lý thêm món
+                    với giá bán; giá vốn để 0 đến khi Admin nhập.
                   </p>
                 ) : null}
               </label>
@@ -1609,6 +1669,7 @@ function ProductsContent() {
                                 type="number"
                                 min="0"
                                 step="any"
+                                disabled={!canSetInventoryCost}
                                 className="field-input money flex-1 py-2 text-sm"
                                 placeholder="Cost ước (đ)"
                                 value={line.unitCost ?? ""}
@@ -1919,6 +1980,7 @@ function ProductsContent() {
                               type="number"
                               min="0"
                               step="any"
+                              disabled={!canSetInventoryCost}
                               className="field-input py-2 text-sm"
                               value={unit.sellCost}
                               onChange={(e) =>

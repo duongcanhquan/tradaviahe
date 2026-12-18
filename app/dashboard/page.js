@@ -33,7 +33,7 @@ import {
 } from "@/lib/liveCollection";
 import { deleteSaleTransaction } from "@/lib/sales";
 import { summarizeShopPnl } from "@/lib/pnl";
-import { isSellable, productsByIdMap, subscribeProducts } from "@/lib/products";
+import { productsByIdMap, subscribeProducts } from "@/lib/products";
 import { isGoodsIncome, sumGoodsIncomeByMethod } from "@/lib/receipts";
 import { isShopOperatingExpense } from "@/lib/expenses";
 import { shopTillBalance } from "@/lib/shopFundCloseMath";
@@ -123,8 +123,9 @@ function DashboardContent() {
   };
 
   useEffect(() => {
+    // Cần cả NL + món bán để tính COGS công thức theo giá vốn hiện tại.
     const unsubProducts = subscribeProducts(
-      (list) => setProducts(list.filter(isSellable)),
+      (list) => setProducts(list.filter((p) => p.active !== false)),
       (error) => {
         console.error(error);
         showToast(firestoreErrorMessage(error, "Không tải được giá vốn"), "error");
@@ -446,7 +447,14 @@ function DashboardContent() {
       </section>
 
       <section className="glass-panel mb-4 space-y-3 border-amber-200/70 p-3">
-        <SectionHeader title="Lãi theo giá vốn" hint={selectedRange.shortLabel} />
+        <SectionHeader
+          title="Lãi theo giá vốn"
+          hint={
+            selectedRange.shortLabel
+              ? `${selectedRange.shortLabel} · theo giá vốn hiện tại`
+              : "Theo giá vốn hiện tại trên sổ"
+          }
+        />
         <div className="grid grid-cols-2 gap-2">
           <StatCard
             label="Giá vốn (COGS)"
@@ -471,7 +479,7 @@ function DashboardContent() {
         ) : null}
         {!loadingTx && periodPnl.cogsEstimated ? (
           <p className="rounded-2xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600 ring-1 ring-slate-100">
-            Một phần giá vốn đang ước từ catalog.
+            Một phần bill dùng giá vốn cũ (món đã xóa khỏi sổ).
           </p>
         ) : null}
         {periodTotals.fundIn > 0 ? (
