@@ -510,6 +510,14 @@ function InventoryContent() {
   };
 
   const openEditProduct = (product) => {
+    // Món pha (Trứng luộc, mì…) — không sửa ở Kho kẻo mất CT trừ NL
+    if (productUsesRecipe(product)) {
+      showToast(
+        `“${product.name}” là món pha — sửa công thức ở Danh mục món (POS)`,
+        "info"
+      );
+      return;
+    }
     setShowAdd(false);
     setStocktakeOn(false);
     setEditing(product);

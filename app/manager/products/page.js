@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowDown,
@@ -165,6 +165,23 @@ function ProductsContent() {
   useEffect(() => {
     ensureDefaultProductGroups().catch(() => {});
   }, []);
+
+  const boiledEggRepairDone = useRef(false);
+  useEffect(() => {
+    if (!products.length || boiledEggRepairDone.current) return;
+    boiledEggRepairDone.current = true;
+    import("@/lib/recipeRepair")
+      .then(({ ensureBoiledEggRecipe }) => ensureBoiledEggRecipe(products))
+      .then((n) => {
+        if (n > 0) {
+          showToast(
+            `Đã gắn CT Trứng luộc → trừ Trứng nhập (${n} món)`,
+            "success"
+          );
+        }
+      })
+      .catch((err) => console.warn("ensureBoiledEggRecipe", err));
+  }, [products, showToast]);
 
   useEffect(() => {
     const unsub = subscribeProducts(
