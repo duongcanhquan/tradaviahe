@@ -42,6 +42,7 @@ import {
   moveProductInOrder,
   patchCachedProducts,
   refreshProducts,
+  refreshProductsIfStale,
   subscribeProducts,
 } from "@/lib/products";
 import { productUsesRecipe } from "@/lib/recipe";
@@ -112,6 +113,8 @@ export default function EmployeeDesk() {
         setLoading(false);
       }
     );
+    // Làm mới tồn nếu cache máy > 30 phút — tránh báo hết oan (Comy/cafe…).
+    refreshProductsIfStale().catch(() => {});
     return () => unsub();
   }, [showToast]);
 
@@ -636,11 +639,9 @@ export default function EmployeeDesk() {
                                 <span
                                   className={cn(
                                     "ml-1 font-semibold",
-                                    bookLow
-                                      ? "text-rose-600"
-                                      : stockLow
-                                        ? "text-amber-700"
-                                        : "text-slate-500"
+                                    bookLow || stockLow
+                                      ? "text-amber-700"
+                                      : "text-slate-500"
                                   )}
                                 >
                                   ({stockLabel})
