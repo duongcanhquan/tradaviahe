@@ -1928,7 +1928,7 @@ function ProductsContent() {
                           )}
                         >
                           {recipeServingsLeft <= 0
-                            ? "NL/TP trong CT đã hết — POS không bán được món này"
+                            ? "NL trên sổ thấp — POS vẫn bán được; nên nhập hàng / kiểm kho"
                             : recipeServingsLeft <= 5
                               ? `NL sắp hết · còn ~${recipeServingsLeft} suất`
                               : `Tồn NL đủ ~${recipeServingsLeft} suất`}

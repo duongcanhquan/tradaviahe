@@ -534,7 +534,7 @@ export default function EmployeeDesk() {
                 ? recipeServingsBottleneck(product, productsById)
                 : null;
               // Cảnh báo sổ tồn — không chặn bán (quán vẫn bán khi sổ lệch).
-              const stockOut = recipeItem
+              const bookLow = recipeItem
                 ? recipeLeft === 0
                 : stockQty <= 0;
               const stockLow =
@@ -548,6 +548,8 @@ export default function EmployeeDesk() {
                   ? null
                   : String(recipeLeft)
                 : String(stockQty);
+              // Chỉ làm mờ hàng bán nguyên hết sổ — món pha (cafe…) vẫn sáng để bán.
+              const dimCard = !recipeItem && bookLow;
 
               return (
                 <div
@@ -557,8 +559,8 @@ export default function EmployeeDesk() {
                     multiUnit ? "min-h-[6rem]" : "min-h-[5.5rem]",
                     active
                       ? "ring-2 ring-brand-700 shadow-soft"
-                      : stockOut
-                        ? "ring-rose-200 opacity-75"
+                      : dimCard
+                        ? "ring-amber-200"
                         : "ring-slate-200",
                     flashing && "scale-[0.98] bg-brand-50"
                   )}
@@ -572,11 +574,9 @@ export default function EmployeeDesk() {
                             <span
                               className={cn(
                                 "ml-1 font-semibold",
-                                stockOut
-                                  ? "text-rose-600"
-                                  : stockLow
-                                    ? "text-amber-700"
-                                    : "text-slate-500"
+                                bookLow || stockLow
+                                  ? "text-amber-700"
+                                  : "text-slate-500"
                               )}
                             >
                               ({stockLabel})
@@ -619,7 +619,7 @@ export default function EmployeeDesk() {
                         <button
                           type="button"
                           onClick={() => {
-                            if (stockOut) {
+                            if (bookLow) {
                               showToast(
                                 `“${product.name}” sổ tồn thấp — vẫn bán được. Nhớ nhập hàng / kiểm kho sau.`,
                                 "info"
@@ -636,7 +636,7 @@ export default function EmployeeDesk() {
                                 <span
                                   className={cn(
                                     "ml-1 font-semibold",
-                                    stockOut
+                                    bookLow
                                       ? "text-rose-600"
                                       : stockLow
                                         ? "text-amber-700"
@@ -666,7 +666,7 @@ export default function EmployeeDesk() {
                               </span>
                             ) : null}
                           </p>
-                          {stockOut ? (
+                          {bookLow ? (
                             <p className="mt-0.5 text-xs font-bold text-amber-700">
                               {recipeItem && recipeGap?.name
                                 ? `“${recipeGap.name}” sổ còn ${recipeGap.have} · vẫn bán`
@@ -702,7 +702,7 @@ export default function EmployeeDesk() {
                           aria-label={`Thêm ${product.name}`}
                           disabled={submitting}
                           onClick={() => {
-                            if (stockOut) {
+                            if (bookLow) {
                               showToast(
                                 `“${product.name}” sổ tồn thấp — vẫn bán được. Nhớ nhập hàng / kiểm kho sau.`,
                                 "info"
