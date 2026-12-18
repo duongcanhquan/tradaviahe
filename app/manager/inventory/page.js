@@ -564,29 +564,53 @@ function InventoryContent() {
     }
     setSavingEdit(true);
     const roleHint = role || profile?.role || "?";
+    let stockSaved = false;
+    const stockQty = canEditStockQty
+      ? Math.max(0, Number(editForm.inStock) || 0)
+      : null;
     try {
+      // 1) Ghi tồn riêng trước — thành công là đủ nếu chỉ cần đổi SL (vd Comy)
+      if (stockQty != null) {
+        await setProductInStock(editing.id, stockQty);
+        stockSaved = true;
+      }
+
       const baseCost = canSetInventoryCost
         ? parseUnitCostInput(editForm.cost)
         : Number(editing.cost) || 0;
-      const pack = resolvePackPayload({
-        packEnabled: editForm.packEnabled,
-        packLabel: editForm.packLabel,
-        packFactor: editForm.packFactor,
-        unit: editForm.unit,
-        cost: baseCost,
-        canSell: isFin,
-        sellPrice,
-      });
-      const stockQty = canEditStockQty
-        ? Math.max(0, Number(editForm.inStock) || 0)
-        : null;
 
-      // 1) Ghi tồn riêng trước — path hẹp, ít bị rules chặn
-      if (stockQty != null) {
-        await setProductInStock(editing.id, stockQty);
+      // Giữ kiện đang có trên sổ nếu bật kiện — tránh rebuild lỗi / mất giá thùng
+      let packaging = { enabled: false };
+      let units = [];
+      if (editForm.packEnabled) {
+        if (
+          editing.packaging?.enabled &&
+          Array.isArray(editing.units) &&
+          editing.units.length
+        ) {
+          packaging = {
+            enabled: true,
+            baseUnit:
+              String(
+                editing.packaging?.baseUnit || editForm.unit || "gói"
+              ).trim() || "gói",
+          };
+          units = editing.units;
+        } else {
+          const pack = resolvePackPayload({
+            packEnabled: true,
+            packLabel: editForm.packLabel,
+            packFactor: editForm.packFactor,
+            unit: editForm.unit,
+            cost: baseCost,
+            canSell: isFin,
+            sellPrice,
+          });
+          packaging = pack.packaging || { enabled: true };
+          units = pack.units || [];
+        }
       }
 
-      // 2) Sửa tên / giá / kiện (không đụng inStock lần nữa)
       const payload = {
         name: editForm.name.trim(),
         kind: isFin ? PRODUCT_KIND.FINISHED : PRODUCT_KIND.INGREDIENT,
@@ -597,10 +621,8 @@ function InventoryContent() {
         groupId: isFin ? editing.groupId || "drinks" : null,
         recipe: [],
         active: editing.active !== false,
-        packaging: editForm.packEnabled
-          ? pack.packaging
-          : { enabled: false },
-        units: editForm.packEnabled ? pack.units || [] : [],
+        packaging,
+        units,
       };
       await updateProduct(editing.id, payload);
       try {
@@ -612,6 +634,17 @@ function InventoryContent() {
       setEditing(null);
     } catch (error) {
       console.error(error);
+      if (stockSaved) {
+        showToast(
+          `Đã lưu tồn = ${stockQty}. Phần khác lỗi: ${firestoreErrorMessage(
+            error,
+            error?.message || "không rõ"
+          )}`,
+          "info"
+        );
+        setEditing(null);
+        return;
+      }
       showToast(
         firestoreErrorMessage(
           error,

@@ -5,14 +5,14 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function userDoc() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    function userPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
     }
 
-    // Chuẩn hóa role (hồ sơ cũ: admin/owner/nhãn tiếng Việt)
+    // Chuẩn hóa role — dùng exists(path), không dùng get().exists (sai API rules)
     function userRole() {
-      let r = signedIn() && userDoc().exists
-        ? userDoc().data.role
+      let r = signedIn() && exists(userPath())
+        ? get(userPath()).data.role
         : '';
       return r in [
           'admin', 'Admin', 'ADMIN',
@@ -26,7 +26,7 @@ service cloud.firestore {
         ? 'manager'
         : r in ['Nhân viên', 'nhan_vien', 'nhan vien', 'Employee', 'EMPLOYEE', 'NV', 'nv']
         ? 'employee'
-        : r in ['Super Admin', 'super_admin', 'SUPERADMIN', 'SA']
+        : r in ['Super Admin', 'super_admin', 'SUPERADMIN', 'SA', 'superadmin']
         ? 'superadmin'
         : r;
     }
