@@ -47,15 +47,12 @@ import {
 import { productUsesRecipe } from "@/lib/recipe";
 import { deleteSaleTransaction, recordPosSale } from "@/lib/sales";
 import {
-  assertCanSellStock,
   defaultSellUnit,
   getSellableUnits,
 } from "@/lib/packaging";
 import {
-  checkStockDeltas,
   estimateRecipeServingsLeft,
   recipeServingsBottleneck,
-  stockDeltasForSaleItems,
 } from "@/lib/stock";
 import { cn, dateInfoCode, formatCurrency, todayKey } from "@/lib/utils";
 
@@ -331,16 +328,13 @@ export default function EmployeeDesk() {
     let saleItems;
     let amount;
     try {
-      saleItems = cartItems.map((item) => {
-        if (!productUsesRecipe(item.product)) {
-          assertCanSellStock(item.product, item.unitId, item.qty);
-        }
-        return buildSaleLineFromProduct(item.product, {
+      saleItems = cartItems.map((item) =>
+        buildSaleLineFromProduct(item.product, {
           qty: item.qty,
           unitId: item.unitId,
           productsById,
-        });
-      });
+        })
+      );
       amount = saleItems.reduce(
         (sum, line) => sum + (Number(line.lineRevenue) || 0),
         0
@@ -348,20 +342,7 @@ export default function EmployeeDesk() {
       if (amount <= 0) {
         throw new Error("Số tiền phải > 0");
       }
-      // Chỉ chặn thiếu tồn hàng bán nguyên — món pha (trà đá, mì…) luôn ghi được.
-      const stockDeltas = stockDeltasForSaleItems(
-        saleItems,
-        -1,
-        productsById
-      );
-      const hardDeltas = {};
-      for (const line of saleItems) {
-        if (productUsesRecipe(line)) continue;
-        const id = String(line.productId || "");
-        if (!id || stockDeltas[id] == null) continue;
-        hardDeltas[id] = stockDeltas[id];
-      }
-      checkStockDeltas(productsById, hardDeltas);
+      // Không chặn bán khi sổ tồn lệch — trừ kho mềm phía server (kẹp ≥ 0).
     } catch (error) {
       console.error(error);
       showToast(error?.message || "Ghi thu thất bại — thử lại", "error");
@@ -552,13 +533,15 @@ export default function EmployeeDesk() {
               const recipeGap = recipeItem
                 ? recipeServingsBottleneck(product, productsById)
                 : null;
-              // Món pha / CT luôn bán được — không chặn theo tồn món hay NL.
-              const stockOut = !recipeItem && stockQty <= 0;
+              // Cảnh báo sổ tồn — không chặn bán (quán vẫn bán khi sổ lệch).
+              const stockOut = recipeItem
+                ? recipeLeft === 0
+                : stockQty <= 0;
               const stockLow =
                 (!recipeItem && stockQty > 0 && stockQty <= 5) ||
                 (recipeItem &&
                   recipeLeft != null &&
-                  recipeLeft >= 0 &&
+                  recipeLeft > 0 &&
                   recipeLeft <= 5);
               const stockLabel = recipeItem
                 ? recipeLeft == null
@@ -638,10 +621,9 @@ export default function EmployeeDesk() {
                           onClick={() => {
                             if (stockOut) {
                               showToast(
-                                `Hết “${product.name}” trên sổ — nhập hàng hoặc kiểm kho`,
-                                "error"
+                                `“${product.name}” sổ tồn thấp — vẫn bán được. Nhớ nhập hàng / kiểm kho sau.`,
+                                "info"
                               );
-                              return;
                             }
                             changeQty(product.id, 1);
                           }}
@@ -685,14 +667,10 @@ export default function EmployeeDesk() {
                             ) : null}
                           </p>
                           {stockOut ? (
-                            <p className="mt-0.5 text-xs font-bold text-rose-600">
-                              Hết hàng
-                            </p>
-                          ) : recipeItem && recipeLeft === 0 ? (
                             <p className="mt-0.5 text-xs font-bold text-amber-700">
-                              {recipeGap?.name
-                                ? `“${recipeGap.name}” sổ còn ${recipeGap.have} · vẫn bán được`
-                                : "NL trên sổ thấp · vẫn bán được"}
+                              {recipeItem && recipeGap?.name
+                                ? `“${recipeGap.name}” sổ còn ${recipeGap.have} · vẫn bán`
+                                : "Sổ tồn thấp · vẫn bán được"}
                             </p>
                           ) : null}
                         </button>
@@ -722,14 +700,13 @@ export default function EmployeeDesk() {
                         <button
                           type="button"
                           aria-label={`Thêm ${product.name}`}
-                          disabled={submitting || stockOut}
+                          disabled={submitting}
                           onClick={() => {
                             if (stockOut) {
                               showToast(
-                                `Hết “${product.name}” trên sổ — nhập hàng hoặc kiểm kho`,
-                                "error"
+                                `“${product.name}” sổ tồn thấp — vẫn bán được. Nhớ nhập hàng / kiểm kho sau.`,
+                                "info"
                               );
-                              return;
                             }
                             changeQty(product.id, 1);
                           }}
