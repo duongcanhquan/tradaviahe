@@ -54,6 +54,7 @@ import {
 import {
   checkStockDeltas,
   estimateRecipeServingsLeft,
+  recipeServingsBottleneck,
   stockDeltasForSaleItems,
 } from "@/lib/stock";
 import { cn, dateInfoCode, formatCurrency, todayKey } from "@/lib/utils";
@@ -548,7 +549,10 @@ export default function EmployeeDesk() {
               const recipeLeft = recipeItem
                 ? estimateRecipeServingsLeft(product, productsById)
                 : null;
-              // Món pha luôn bán được (NL chỉ cảnh báo). Hàng bán nguyên hết thì chặn.
+              const recipeGap = recipeItem
+                ? recipeServingsBottleneck(product, productsById)
+                : null;
+              // Món pha / CT luôn bán được — không chặn theo tồn món hay NL.
               const stockOut = !recipeItem && stockQty <= 0;
               const stockLow =
                 (!recipeItem && stockQty > 0 && stockQty <= 5) ||
@@ -686,7 +690,9 @@ export default function EmployeeDesk() {
                             </p>
                           ) : recipeItem && recipeLeft === 0 ? (
                             <p className="mt-0.5 text-xs font-bold text-amber-700">
-                              NL sổ hết · vẫn bán được
+                              {recipeGap?.name
+                                ? `“${recipeGap.name}” sổ còn ${recipeGap.have} · vẫn bán được`
+                                : "NL trên sổ thấp · vẫn bán được"}
                             </p>
                           ) : null}
                         </button>
