@@ -347,12 +347,20 @@ export default function EmployeeDesk() {
       if (amount <= 0) {
         throw new Error("Số tiền phải > 0");
       }
-      const recipeDeltas = stockDeltasForSaleItems(
+      // Chỉ chặn thiếu tồn hàng bán nguyên — món pha (trà đá, mì…) luôn ghi được.
+      const stockDeltas = stockDeltasForSaleItems(
         saleItems,
         -1,
         productsById
       );
-      checkStockDeltas(productsById, recipeDeltas);
+      const hardDeltas = {};
+      for (const line of saleItems) {
+        if (productUsesRecipe(line)) continue;
+        const id = String(line.productId || "");
+        if (!id || stockDeltas[id] == null) continue;
+        hardDeltas[id] = stockDeltas[id];
+      }
+      checkStockDeltas(productsById, hardDeltas);
     } catch (error) {
       console.error(error);
       showToast(error?.message || "Ghi thu thất bại — thử lại", "error");
@@ -540,14 +548,13 @@ export default function EmployeeDesk() {
               const recipeLeft = recipeItem
                 ? estimateRecipeServingsLeft(product, productsById)
                 : null;
-              const stockOut =
-                (!recipeItem && stockQty <= 0) ||
-                (recipeItem && recipeLeft === 0);
+              // Món pha luôn bán được (NL chỉ cảnh báo). Hàng bán nguyên hết thì chặn.
+              const stockOut = !recipeItem && stockQty <= 0;
               const stockLow =
                 (!recipeItem && stockQty > 0 && stockQty <= 5) ||
                 (recipeItem &&
                   recipeLeft != null &&
-                  recipeLeft > 0 &&
+                  recipeLeft >= 0 &&
                   recipeLeft <= 5);
               const stockLabel = recipeItem
                 ? recipeLeft == null
@@ -627,9 +634,7 @@ export default function EmployeeDesk() {
                           onClick={() => {
                             if (stockOut) {
                               showToast(
-                                recipeItem
-                                  ? `Hết NL cho “${product.name}” — nhập nguyên liệu`
-                                  : `Hết “${product.name}” trên sổ — nhập hàng hoặc kiểm kho`,
+                                `Hết “${product.name}” trên sổ — nhập hàng hoặc kiểm kho`,
                                 "error"
                               );
                               return;
@@ -677,7 +682,11 @@ export default function EmployeeDesk() {
                           </p>
                           {stockOut ? (
                             <p className="mt-0.5 text-xs font-bold text-rose-600">
-                              {recipeItem ? "Hết nguyên liệu" : "Hết hàng"}
+                              Hết hàng
+                            </p>
+                          ) : recipeItem && recipeLeft === 0 ? (
+                            <p className="mt-0.5 text-xs font-bold text-amber-700">
+                              NL sổ hết · vẫn bán được
                             </p>
                           ) : null}
                         </button>
@@ -711,9 +720,7 @@ export default function EmployeeDesk() {
                           onClick={() => {
                             if (stockOut) {
                               showToast(
-                                recipeItem
-                                  ? `Hết NL cho “${product.name}” — nhập nguyên liệu`
-                                  : `Hết “${product.name}” trên sổ — nhập hàng hoặc kiểm kho`,
+                                `Hết “${product.name}” trên sổ — nhập hàng hoặc kiểm kho`,
                                 "error"
                               );
                               return;
