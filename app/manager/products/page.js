@@ -368,7 +368,7 @@ function ProductsContent() {
       },
       byId
     );
-  }, [form.kind, form.costMode, form.recipe, form.price, byId]);
+  }, [form.kind, form.recipe, form.price, byId]);
 
   /** Ước suất còn bán được từ tồn NL (khi sửa CT). */
   const recipeServingsLeft = useMemo(() => {

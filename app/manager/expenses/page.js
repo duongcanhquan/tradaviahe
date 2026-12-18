@@ -140,6 +140,10 @@ function ExpensesContent() {
   const [cashCounts, setCashCounts] = useState([]);
   /** Két lũy kế đến hôm nay (chốt tháng trước + MTD) — dùng chốt ca */
   const [tillOnHand, setTillOnHand] = useState(null);
+  const [tillOnHandError, setTillOnHandError] = useState(false);
+  /** Ngày nghiệp vụ reactive — đổi sau nửa đêm không kẹt subscription cũ */
+  const [businessDayKey, setBusinessDayKey] = useState(() => todayKey());
+  const [txCapHit, setTxCapHit] = useState(false);
   const [page, setPage] = useState(1);
   const [mode, setMode] = useState(null); // null | fund_in | expense
 
@@ -244,16 +248,19 @@ function ExpensesContent() {
             if (!cancelled) {
               setLifetimeClose(result.close);
               setTillOnHand(hand);
+              setTillOnHandError(false);
             }
           } catch {
             if (!cancelled) {
               setLifetimeClose(null);
               setTillOnHand(null);
+              setTillOnHandError(true);
             }
           }
         } else {
           setLifetimeClose(null);
           setTillOnHand(null);
+          setTillOnHandError(false);
         }
       }
 
@@ -262,12 +269,16 @@ function ExpensesContent() {
       if (!lifetime) {
         const startMs = new Date(`${dateFrom || dateTo}T00:00:00`).getTime();
         const endMs = new Date(`${dateTo || dateFrom}T23:59:59`).getTime();
-        if (list.length >= txLimitForRange(startMs, endMs)) {
+        const capped = list.length >= txLimitForRange(startMs, endMs);
+        setTxCapHit(capped);
+        if (capped) {
           showToast(
             "Kỳ này nhiều phiếu hơn mức tải. Thu hẹp ngày để số liệu đủ.",
             "error"
           );
         }
+      } else {
+        setTxCapHit(false);
       }
     };
 
@@ -284,6 +295,14 @@ function ExpensesContent() {
   }, [ledgerOn, dateFrom, dateTo, presetId, showToast]);
 
   useEffect(() => {
+    const id = setInterval(() => {
+      const now = todayKey();
+      setBusinessDayKey((prev) => (prev !== now ? now : prev));
+    }, 60_000);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
     if (!ledgerOn || !canManageShop) {
       setCashCounts([]);
       return undefined;
@@ -296,7 +315,7 @@ function ExpensesContent() {
       );
     };
     if (presetId === "day") {
-      return subscribeCashCountsForDay(todayKey(), setCashCounts, onErr);
+      return subscribeCashCountsForDay(businessDayKey, setCashCounts, onErr);
     }
     if (presetId === "week" || presetId === "month") {
       return subscribeCashCountsInRange(
@@ -308,7 +327,15 @@ function ExpensesContent() {
     }
     setCashCounts([]);
     return undefined;
-  }, [ledgerOn, presetId, canManageShop, dateFrom, dateTo, showToast]);
+  }, [
+    ledgerOn,
+    presetId,
+    canManageShop,
+    dateFrom,
+    dateTo,
+    businessDayKey,
+    showToast,
+  ]);
 
   const fundRows = useMemo(
     () =>
@@ -553,13 +580,17 @@ function ExpensesContent() {
     }
   };
 
-  const cashExpected =
-    tillOnHand != null ? tillOnHand : Number(summary.balance) || 0;
+  const cashExpected = tillOnHand != null ? tillOnHand : null;
+  const cashReady = cashExpected != null;
 
   const handleCashCount = async (e) => {
     e.preventDefault();
     if (!canManageShop) {
       showToast("Quản lý mới được ghi đếm két", "error");
+      return;
+    }
+    if (!cashReady) {
+      showToast("Chưa lấy được két lũy kế — không thể chốt ca", "error");
       return;
     }
     setSavingCash(true);
@@ -568,7 +599,7 @@ function ExpensesContent() {
         expected: cashExpected,
         counted: cashCounted,
         note: cashNote,
-        businessDate: todayKey(),
+        businessDate: businessDayKey,
         user,
         profile,
       });
@@ -755,6 +786,12 @@ function ExpensesContent() {
                   value={summary.balance}
                   tone={summary.balance >= 0 ? "brand" : "danger"}
                 />
+                {txCapHit ? (
+                  <p className="rounded-2xl bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800 ring-1 ring-rose-100">
+                    Kỳ này nhiều phiếu hơn mức tải — tổng có thể thiếu. Thu hẹp
+                    ngày để số liệu đủ.
+                  </p>
+                ) : null}
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="card-panel !p-3">
@@ -837,13 +874,24 @@ function ExpensesContent() {
                     <p className="text-sm text-slate-600">
                       Két sổ lũy kế (đến hôm nay):{" "}
                       <span className="money font-bold text-brand-800">
-                        <Money amount={cashExpected} />
+                        {cashReady ? (
+                          <Money amount={cashExpected} />
+                        ) : (
+                          "—"
+                        )}
                       </span>
-                      <span className="mt-1 block text-xs text-slate-500">
+                      <span
+                        className={cn(
+                          "mt-1 block text-xs",
+                          tillOnHandError ? "font-semibold text-rose-700" : "text-slate-500"
+                        )}
+                      >
                         Biến động hôm nay: <Money amount={summary.balance} />
-                        {tillOnHand == null
-                          ? " · đang lấy bản chốt tháng trước…"
-                          : ""}
+                        {tillOnHandError
+                          ? " · Không lấy được két lũy kế — thử tải lại"
+                          : tillOnHand == null
+                            ? " · đang lấy bản chốt tháng trước…"
+                            : ""}
                       </span>
                     </p>
                     <form onSubmit={handleCashCount} className="space-y-3">
@@ -858,9 +906,10 @@ function ExpensesContent() {
                           onChange={(e) => setCashCounted(e.target.value)}
                           placeholder="Nhập số tiền mặt thực tế"
                           required
+                          disabled={!cashReady}
                         />
                       </label>
-                      {cashCounted !== "" ? (
+                      {cashReady && cashCounted !== "" ? (
                         <p
                           className={cn(
                             "text-sm font-bold",
@@ -883,6 +932,7 @@ function ExpensesContent() {
                       <label className="block">
                         <FieldLabel
                           optional={
+                            !cashReady ||
                             Math.abs(
                               cashCountDiff(
                                 cashExpected,
@@ -892,7 +942,8 @@ function ExpensesContent() {
                           }
                         >
                           Ghi chú
-                          {Math.abs(
+                          {cashReady &&
+                          Math.abs(
                             cashCountDiff(
                               cashExpected,
                               cashCounted || cashExpected
@@ -910,7 +961,9 @@ function ExpensesContent() {
                       </label>
                       <button
                         type="submit"
-                        disabled={savingCash || cashCounted === ""}
+                        disabled={
+                          savingCash || cashCounted === "" || !cashReady
+                        }
                         className="touch-btn h-12 w-full gap-2 bg-amber-700 text-sm font-bold text-white disabled:opacity-50"
                       >
                         {savingCash ? (
@@ -1573,7 +1626,7 @@ function ExpensesContent() {
               value={editNote}
               onChange={(e) => setEditNote(e.target.value)}
               required={!isFundIn(editing)}
-              minLength={isFundIn(editing) ? undefined : 5}
+              minLength={isFundIn(editing) ? undefined : 8}
               placeholder={
                 isFundIn(editing)
                   ? "Mô tả khoản nạp"

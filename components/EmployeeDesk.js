@@ -151,12 +151,15 @@ export default function EmployeeDesk() {
         setMyRecent(rows);
       })
       .catch(() => {
-        if (!cancelled) setMyRecent([]);
+        if (!cancelled) {
+          setMyRecent([]);
+          showToast("Không tải được lịch sử bán hàng", "error");
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [showHistory, user?.uid, canDeleteSales]);
+  }, [showHistory, user?.uid, canDeleteSales, showToast]);
 
   useEffect(
     () => () => {

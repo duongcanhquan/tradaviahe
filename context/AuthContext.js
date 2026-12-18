@@ -10,6 +10,8 @@ import {
 } from "@/lib/authIdentity";
 import {
   clearDeviceLogin,
+  peekCachedRole,
+  rememberCachedRole,
   rememberLastUsername,
   saveDeviceLogin,
 } from "@/lib/deviceSession";
@@ -46,12 +48,17 @@ const AuthContext = createContext(null);
 function fallbackProfile(firebaseUser) {
   const email = firebaseUser?.email || "";
   const username = extractUsername(email) || "user";
+  const cachedRole = peekCachedRole(username);
+  const role =
+    username === "canhquan"
+      ? "superadmin"
+      : cachedRole || "employee";
   return {
     uid: firebaseUser.uid,
     email,
     username,
     name: username,
-    role: username === "canhquan" ? "superadmin" : "employee",
+    role,
     active: true,
   };
 }
@@ -80,9 +87,10 @@ export function AuthProvider({ children }) {
             setProfile(null);
             return;
           }
+          rememberCachedRole(data.username || extractUsername(firebaseUser.email), data.role);
           setProfile(data);
         } catch (profileError) {
-          // Firestore lỗi vẫn cho vào app với hồ sơ tạm — không kẹt màn login
+          // Firestore lỗi vẫn cho vào app với hồ sơ tạm — giữ role đã nhớ
           console.error("Auth profile fetch error:", profileError);
           setProfile(fallbackProfile(firebaseUser));
         }
