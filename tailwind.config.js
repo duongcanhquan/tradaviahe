@@ -23,7 +23,12 @@ module.exports = {
         },
       },
       fontFamily: {
-        sans: ['"Be Vietnam Pro"', "system-ui", "sans-serif"],
+        sans: [
+          "var(--font-sans)",
+          "Be Vietnam Pro",
+          "system-ui",
+          "sans-serif",
+        ],
       },
       fontSize: {
         xs: ["0.75rem", { lineHeight: "1rem" }],

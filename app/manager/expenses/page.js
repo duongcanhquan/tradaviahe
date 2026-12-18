@@ -719,7 +719,7 @@ function ExpensesContent() {
                 Từ đầu
               </button>
             </div>
-            <p className="text-[11px] leading-snug text-slate-500">
+            <p className="text-xs leading-snug text-slate-500">
               “Từ đầu”: lần đầu hệ thống đọc hết lịch sử rồi lưu bản chốt trên
               server; lần sau chỉ lấy bản chốt + tháng này.
             </p>
@@ -800,7 +800,7 @@ function ExpensesContent() {
                     : "Két = nạp + thu tiền mặt − đã chi. Thu chuyển khoản không vào két."}
                 </p>
                 {lifetimeMode && lifetimeClose ? (
-                  <p className="text-[11px] leading-snug text-violet-800">
+                  <p className="text-xs leading-snug text-violet-800">
                     {(() => {
                       const prev = previousMonthKey();
                       return `Chốt hết ${prev.slice(5)}/${prev.slice(0, 4)}: `;

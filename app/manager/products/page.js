@@ -151,6 +151,7 @@ function ProductsContent() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("finished");
   const [groupFilter, setGroupFilter] = useState("all");
+  const [listLimit, setListLimit] = useState(20);
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
@@ -227,6 +228,15 @@ function ProductsContent() {
     }
     return rows;
   }, [tab, ingredients, finished, groupFilter]);
+
+  useEffect(() => {
+    setListLimit(20);
+  }, [tab, groupFilter]);
+
+  const listPage = useMemo(
+    () => list.slice(0, listLimit),
+    [list, listLimit]
+  );
 
   const handleMoveProduct = async (row, direction) => {
     try {
@@ -1103,7 +1113,7 @@ function ProductsContent() {
                 className="h-24 animate-pulse rounded-2xl bg-white/80"
               />
             ))
-          : list.map((row) => {
+          : listPage.map((row) => {
               const cost = resolveUnitCost(row, byId);
               const margin = marginOf(row, byId);
               const groupLabel = row.groupId
@@ -1287,6 +1297,16 @@ function ProductsContent() {
                 </div>
               );
             })}
+
+        {!loading && list.length > listPage.length ? (
+          <button
+            type="button"
+            onClick={() => setListLimit((n) => n + 20)}
+            className="touch-btn h-12 w-full bg-white text-sm font-bold text-slate-800 ring-1 ring-slate-200"
+          >
+            Xem thêm ({list.length - listPage.length})
+          </button>
+        ) : null}
 
         {!loading && list.length === 0 ? (
           <EmptyState

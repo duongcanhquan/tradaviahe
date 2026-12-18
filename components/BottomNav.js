@@ -51,16 +51,12 @@ export default function BottomNav() {
               ? pathname === "/dashboard" ||
                 (pathname?.startsWith("/dashboard/") &&
                   !pathname?.startsWith("/dashboard/capital"))
-              : href === "/dashboard/capital"
-                ? pathname === href || pathname?.startsWith(`${href}/`)
-                : href === "/manager/expenses"
-                  ? pathname === href || pathname?.startsWith(`${href}/`)
-                  : href === "/manager/inventory"
-                    ? pathname === "/manager/inventory" ||
-                      pathname?.startsWith("/manager/inventory/") ||
-                      pathname === "/manager/products" ||
-                      pathname?.startsWith("/manager/products/")
-                    : pathname === href || pathname?.startsWith(`${href}/`);
+              : href === "/manager/inventory"
+                ? pathname === "/manager/inventory" ||
+                  pathname?.startsWith("/manager/inventory/") ||
+                  pathname === "/manager/products" ||
+                  pathname?.startsWith("/manager/products/")
+                : pathname === href || pathname?.startsWith(`${href}/`);
           return (
             <li key={href} className="min-w-0 flex-1">
               <Link

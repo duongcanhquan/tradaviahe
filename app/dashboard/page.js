@@ -35,7 +35,7 @@ import { deleteSaleTransaction } from "@/lib/sales";
 import { summarizeShopPnl } from "@/lib/pnl";
 import {
   productsByIdMap,
-  refreshProducts,
+  refreshProductsIfStale,
   subscribeProducts,
 } from "@/lib/products";
 import { isGoodsIncome, sumGoodsIncomeByMethod } from "@/lib/receipts";
@@ -127,8 +127,7 @@ function DashboardContent() {
   };
 
   useEffect(() => {
-    // Cần cả NL + món bán để tính COGS công thức theo giá vốn hiện tại.
-    // refreshProducts: tránh cache 8h làm lãi “live” lệch giá vốn mới.
+    // Cần cả NL + món bán để tính COGS. Chỉ kéo lại nếu cache > 30 phút.
     const unsubProducts = subscribeProducts(
       (list) => setProducts(list.filter((p) => p.active !== false)),
       (error) => {
@@ -136,7 +135,7 @@ function DashboardContent() {
         showToast(firestoreErrorMessage(error, "Không tải được giá vốn"), "error");
       }
     );
-    refreshProducts().catch((error) => {
+    refreshProductsIfStale().catch((error) => {
       console.error(error);
     });
     return () => unsubProducts();
@@ -210,7 +209,10 @@ function DashboardContent() {
         if (cancelled) return;
         setAllTx(rows);
         setLoadingTx(false);
-        const cap = txLimitForRange(selectedRange.from, selectedRange.to);
+        const cap = txLimitForRange(
+          parseRangeBound(bounds.from, false),
+          parseRangeBound(bounds.to, true)
+        );
         if (!todayOnly && rows.length >= cap && !warnedTxCap.current) {
           warnedTxCap.current = true;
           showToast(
@@ -238,8 +240,6 @@ function DashboardContent() {
     customRangeActive,
     dateFrom,
     dateTo,
-    selectedRange.from,
-    selectedRange.to,
     showToast,
   ]);
 

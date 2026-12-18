@@ -196,6 +196,8 @@ function InventoryContent() {
   const [filter, setFilter] = useState("ingredient"); // all | ingredient | finished
   const [nameQuery, setNameQuery] = useState("");
   const [loading, setLoading] = useState(true);
+  /** Phone: không render hết form nhập cùng lúc */
+  const [listLimit, setListLimit] = useState(12);
 
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -305,6 +307,15 @@ function InventoryContent() {
     if (!q) return list;
     return list.filter((p) => String(p.name || "").toLowerCase().includes(q));
   }, [products, filter, nameQuery]);
+
+  useEffect(() => {
+    setListLimit(12);
+  }, [filter, nameQuery]);
+
+  const visiblePage = useMemo(
+    () => visible.slice(0, listLimit),
+    [visible, listLimit]
+  );
 
   const stocktakeAllLines = useMemo(
     () =>
@@ -1871,7 +1882,7 @@ function InventoryContent() {
             }
           />
         ) : (
-          visible.map((product) => {
+          visiblePage.map((product) => {
             const d = drafts[product.id] || {};
             const isIng = product.kind === PRODUCT_KIND.INGREDIENT;
             const busy = savingId === product.id;
@@ -2246,6 +2257,15 @@ function InventoryContent() {
             );
           })
         )}
+        {!loading && visible.length > visiblePage.length ? (
+          <button
+            type="button"
+            onClick={() => setListLimit((n) => n + 12)}
+            className="touch-btn h-12 w-full bg-white text-sm font-bold text-slate-800 ring-1 ring-slate-200"
+          >
+            Xem thêm ({visible.length - visiblePage.length} hàng)
+          </button>
+        ) : null}
       </section>
       )}
 

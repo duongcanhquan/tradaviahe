@@ -5,11 +5,13 @@ import Link from "next/link";
 import {
   ArrowDown,
   ArrowUp,
+  ArrowUpDown,
   Banknote,
   Loader2,
   Minus,
   Plus,
   QrCode,
+  RefreshCw,
   Smartphone,
   Trash2,
 } from "lucide-react";
@@ -426,63 +428,66 @@ export default function EmployeeDesk() {
     [bank, total]
   );
 
-  // Prefetch QR theo tổng tiền hiện tại — bấm "QR chuyển" hiện ngay từ cache.
-  useEffect(() => {
-    prefetchVietQrImage(qrUrl);
-  }, [qrUrl]);
-
   const displayName = profile?.name || profile?.username || "Nhân viên";
 
   const groupHeader = (
-    <div className="space-y-2">
-      <ChipRow>
-        {groups.map((g) => {
-          const active = activeGroupId === g.id;
-          return (
-            <FilterChip
-              key={g.id}
-              active={active}
-              onClick={() => setActiveGroupId(g.id)}
-              className="gap-1.5"
-            >
-              <span className="truncate">{g.name}</span>
-              <span
-                className={cn(
-                  "tabular-nums text-xs",
-                  active ? "text-white/80" : "text-slate-500"
-                )}
+    <div className="flex items-start gap-2">
+      <div className="min-w-0 flex-1">
+        <ChipRow>
+          {groups.map((g) => {
+            const active = activeGroupId === g.id;
+            return (
+              <FilterChip
+                key={g.id}
+                active={active}
+                onClick={() => setActiveGroupId(g.id)}
+                className="gap-1.5"
               >
-                {countInGroup(g.id)}
-              </span>
-            </FilterChip>
-          );
-        })}
-      </ChipRow>
-      <button
-        type="button"
-        onClick={() => {
-          refreshProducts().catch(() =>
-            showToast("Không cập nhật được kho", "error")
-          );
-        }}
-        className="touch-btn h-11 w-full text-sm font-bold bg-white text-slate-700 ring-1 ring-slate-200"
-      >
-        Cập nhật tồn từ máy chủ
-      </button>
-      {canManageProducts ? (
+                <span className="truncate">{g.name}</span>
+                <span
+                  className={cn(
+                    "tabular-nums text-xs",
+                    active ? "text-white/80" : "text-slate-500"
+                  )}
+                >
+                  {countInGroup(g.id)}
+                </span>
+              </FilterChip>
+            );
+          })}
+        </ChipRow>
+      </div>
+      <div className="flex shrink-0 gap-1.5">
         <button
           type="button"
-          onClick={() => setSortMode((v) => !v)}
-          className={cn(
-            "touch-btn h-11 w-full text-sm font-bold",
-            sortMode
-              ? "bg-brand-700 text-white"
-              : "bg-slate-100 text-slate-700 ring-1 ring-slate-200"
-          )}
+          aria-label="Cập nhật tồn"
+          title="Cập nhật tồn"
+          onClick={() => {
+            refreshProducts()
+              .then(() => showToast("Đã cập nhật tồn", "success"))
+              .catch(() => showToast("Không cập nhật được kho", "error"));
+          }}
+          className="touch-btn h-11 w-11 bg-white text-slate-700 ring-1 ring-slate-200"
         >
-          {sortMode ? "Xong sắp xếp" : "Sắp xếp món"}
+          <RefreshCw className="h-5 w-5" aria-hidden />
         </button>
-      ) : null}
+        {canManageProducts ? (
+          <button
+            type="button"
+            aria-label={sortMode ? "Xong sắp xếp" : "Sắp xếp món"}
+            title={sortMode ? "Xong sắp xếp" : "Sắp xếp món"}
+            onClick={() => setSortMode((v) => !v)}
+            className={cn(
+              "touch-btn h-11 w-11",
+              sortMode
+                ? "bg-brand-700 text-white"
+                : "bg-white text-slate-700 ring-1 ring-slate-200"
+            )}
+          >
+            <ArrowUpDown className="h-5 w-5" aria-hidden />
+          </button>
+        ) : null}
+      </div>
     </div>
   );
 
@@ -916,7 +921,10 @@ export default function EmployeeDesk() {
             <button
               type="button"
               disabled={submitting || totalQty === 0}
-              onClick={() => setShowQr(true)}
+              onClick={() => {
+                prefetchVietQrImage(qrUrl);
+                setShowQr(true);
+              }}
               className="touch-btn h-14 flex-col gap-0.5 bg-brand-50 text-xs font-bold text-brand-900 ring-1 ring-brand-700/15 disabled:opacity-35"
             >
               <QrCode className="h-5 w-5" aria-hidden />
