@@ -549,6 +549,11 @@ export default function EmployeeDesk() {
                   recipeLeft != null &&
                   recipeLeft > 0 &&
                   recipeLeft <= 5);
+              const stockLabel = recipeItem
+                ? recipeLeft == null
+                  ? null
+                  : String(recipeLeft)
+                : String(stockQty);
 
               return (
                 <div
@@ -569,6 +574,20 @@ export default function EmployeeDesk() {
                       <div className="flex min-w-0 flex-1 flex-col justify-center px-3 py-2">
                         <p className="truncate text-base font-bold leading-tight text-slate-900">
                           {product.name}
+                          {stockLabel != null ? (
+                            <span
+                              className={cn(
+                                "ml-1 font-semibold",
+                                stockOut
+                                  ? "text-rose-600"
+                                  : stockLow
+                                    ? "text-amber-700"
+                                    : "text-slate-500"
+                              )}
+                            >
+                              ({stockLabel})
+                            </span>
+                          ) : null}
                         </p>
                         <p className="money mt-1 text-sm font-bold text-brand-700">
                           <Money amount={price} />
@@ -622,6 +641,20 @@ export default function EmployeeDesk() {
                           <div className="flex items-start justify-between gap-1">
                             <p className="line-clamp-2 min-w-0 flex-1 text-base font-bold leading-snug text-slate-900">
                               {product.name}
+                              {stockLabel != null ? (
+                                <span
+                                  className={cn(
+                                    "ml-1 font-semibold",
+                                    stockOut
+                                      ? "text-rose-600"
+                                      : stockLow
+                                        ? "text-amber-700"
+                                        : "text-slate-500"
+                                  )}
+                                >
+                                  ({stockLabel})
+                                </span>
+                              ) : null}
                             </p>
                             <span
                               className={cn(
@@ -645,12 +678,6 @@ export default function EmployeeDesk() {
                           {stockOut ? (
                             <p className="mt-0.5 text-xs font-bold text-rose-600">
                               {recipeItem ? "Hết nguyên liệu" : "Hết hàng"}
-                            </p>
-                          ) : stockLow ? (
-                            <p className="mt-0.5 text-xs font-bold text-amber-700">
-                              {recipeItem
-                                ? `NL còn ~${recipeLeft} suất`
-                                : `Sắp hết · còn ${stockQty}`}
                             </p>
                           ) : null}
                         </button>
