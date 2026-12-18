@@ -50,6 +50,7 @@ import {
   isShopFundEntry,
   matchesFundSearch,
   normalizeExpenseCategory,
+  MANAGER_EXPENSE_WARN_AMOUNT,
   recordFundIn,
   recordFundInFromCapital,
   recordShopExpense,
@@ -57,6 +58,12 @@ import {
   summarizeShopFund,
   updateShopFundEntry,
 } from "@/lib/expenses";
+import {
+  CASH_COUNT_WARN_DIFF,
+  cashCountDiff,
+  recordCashCount,
+  subscribeCashCountsForDay,
+} from "@/lib/cashCount";
 import { firestoreErrorMessage } from "@/lib/firestoreErrors";
 import {
   readAllTransactionsInRange,
@@ -71,7 +78,13 @@ import {
   lifetimeFundLabel,
   previousMonthKey,
 } from "@/lib/shopFundClose";
-import { cn, formatCurrency, todayInputValue, dateKeyToInputValue } from "@/lib/utils";
+import {
+  cn,
+  formatCurrency,
+  todayInputValue,
+  dateKeyToInputValue,
+  todayKey,
+} from "@/lib/utils";
 
 const PAGE_SIZE = 10;
 
@@ -118,6 +131,10 @@ function ExpensesContent() {
   const [closingFund, setClosingFund] = useState(false);
   const [closeProgress, setCloseProgress] = useState("");
   const [ledgerOn, setLedgerOn] = useState(false);
+  const [cashCounted, setCashCounted] = useState("");
+  const [cashNote, setCashNote] = useState("");
+  const [savingCash, setSavingCash] = useState(false);
+  const [cashCounts, setCashCounts] = useState([]);
   const [page, setPage] = useState(1);
   const [mode, setMode] = useState(null); // null | fund_in | expense
 
@@ -236,6 +253,24 @@ function ExpensesContent() {
       cancelled = true;
     };
   }, [ledgerOn, dateFrom, dateTo, presetId, showToast]);
+
+  useEffect(() => {
+    if (!ledgerOn || presetId !== "day" || !canManageShop) {
+      setCashCounts([]);
+      return undefined;
+    }
+    return subscribeCashCountsForDay(
+      todayKey(),
+      (rows) => setCashCounts(rows),
+      (error) => {
+        console.error(error);
+        showToast(
+          firestoreErrorMessage(error, "Không tải được phiếu đếm két"),
+          "error"
+        );
+      }
+    );
+  }, [ledgerOn, presetId, canManageShop, showToast]);
 
   const fundRows = useMemo(
     () =>
@@ -418,6 +453,18 @@ function ExpensesContent() {
       showToast("Không có quyền ghi quỹ", "error");
       return;
     }
+    const value = Number(String(amount || "").replace(/\D/g, "")) || 0;
+    if (
+      mode === "expense" &&
+      !canAdjustShopFund &&
+      value >= MANAGER_EXPENSE_WARN_AMOUNT
+    ) {
+      const ok = window.confirm(
+        `Chi ${formatCurrency(value)} từ két?\n\n` +
+          `Số lớn — xác nhận đã ghi đúng nội dung và có chứng từ.`
+      );
+      if (!ok) return;
+    }
     setSaving(true);
     try {
       if (mode === "fund_in") {
@@ -465,6 +512,38 @@ function ExpensesContent() {
       showToast(error?.message || "Lưu thất bại", "error");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCashCount = async (e) => {
+    e.preventDefault();
+    if (!canManageShop) {
+      showToast("Quản lý mới được ghi đếm két", "error");
+      return;
+    }
+    setSavingCash(true);
+    try {
+      const result = await recordCashCount({
+        expected: summary.balance,
+        counted: cashCounted,
+        note: cashNote,
+        businessDate: todayKey(),
+        user,
+        profile,
+      });
+      showToast(
+        result.diff === 0
+          ? "Đã chốt ca — khớp két sổ"
+          : `Đã chốt ca · lệch ${formatCurrency(result.diff)}`,
+        result.diff === 0 ? "success" : "info"
+      );
+      setCashCounted("");
+      setCashNote("");
+    } catch (error) {
+      console.error(error);
+      showToast(error?.message || "Không lưu được đếm két", "error");
+    } finally {
+      setSavingCash(false);
     }
   };
 
@@ -693,6 +772,132 @@ function ExpensesContent() {
                       ? " · Đã khóa đủ"
                       : ""}
                   </p>
+                ) : null}
+
+                {presetId === "day" && canManageShop ? (
+                  <section className="card-panel space-y-3 border border-amber-200/80 bg-amber-50/40">
+                    <SectionHeader
+                      title="Chốt ca · đếm tiền mặt"
+                      hint="Không đổi két sổ — chỉ đối chiếu"
+                    />
+                    <p className="text-sm text-slate-600">
+                      Két sổ hôm nay:{" "}
+                      <span className="money font-bold text-brand-800">
+                        <Money amount={summary.balance} />
+                      </span>
+                    </p>
+                    <form onSubmit={handleCashCount} className="space-y-3">
+                      <label className="block">
+                        <FieldLabel>Đếm được trong két</FieldLabel>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min="0"
+                          className="field-input money"
+                          value={cashCounted}
+                          onChange={(e) => setCashCounted(e.target.value)}
+                          placeholder="Nhập số tiền mặt thực tế"
+                          required
+                        />
+                      </label>
+                      {cashCounted !== "" ? (
+                        <p
+                          className={cn(
+                            "text-sm font-bold",
+                            cashCountDiff(summary.balance, cashCounted) === 0
+                              ? "text-emerald-700"
+                              : "text-rose-700"
+                          )}
+                        >
+                          Lệch:{" "}
+                          <Money
+                            amount={cashCountDiff(
+                              summary.balance,
+                              cashCounted
+                            )}
+                          />
+                          {Math.abs(
+                            cashCountDiff(summary.balance, cashCounted)
+                          ) >= CASH_COUNT_WARN_DIFF
+                            ? " · cần ghi lý do"
+                            : ""}
+                        </p>
+                      ) : null}
+                      <label className="block">
+                        <FieldLabel
+                          optional={
+                            Math.abs(
+                              cashCountDiff(
+                                summary.balance,
+                                cashCounted || summary.balance
+                              )
+                            ) < CASH_COUNT_WARN_DIFF
+                          }
+                        >
+                          Ghi chú
+                          {Math.abs(
+                            cashCountDiff(
+                              summary.balance,
+                              cashCounted || summary.balance
+                            )
+                          ) >= CASH_COUNT_WARN_DIFF
+                            ? " (bắt buộc khi lệch lớn)"
+                            : ""}
+                        </FieldLabel>
+                        <input
+                          className="field-input"
+                          value={cashNote}
+                          onChange={(e) => setCashNote(e.target.value)}
+                          placeholder="VD: Ca tối · thiếu vì…"
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={savingCash || cashCounted === ""}
+                        className="touch-btn h-12 w-full gap-2 bg-amber-700 text-sm font-bold text-white disabled:opacity-50"
+                      >
+                        {savingCash ? (
+                          <Loader2 className="h-5 w-5 animate-spin" />
+                        ) : (
+                          <Wallet className="h-5 w-5" aria-hidden />
+                        )}
+                        {savingCash ? "Đang lưu…" : "Lưu đếm két / chốt ca"}
+                      </button>
+                    </form>
+                    {cashCounts.length ? (
+                      <div className="space-y-2 border-t border-amber-200/80 pt-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                          Đã đếm hôm nay
+                        </p>
+                        {cashCounts.slice(0, 5).map((row) => (
+                          <p
+                            key={row.id}
+                            className="text-sm font-semibold text-slate-700"
+                          >
+                            Đếm <Money amount={row.counted} />
+                            {" · sổ "}
+                            <Money amount={row.expected} />
+                            {" · lệch "}
+                            <span
+                              className={
+                                Number(row.diff) === 0
+                                  ? "text-emerald-700"
+                                  : "text-rose-700"
+                              }
+                            >
+                              <Money amount={row.diff} />
+                            </span>
+                            {row.note ? (
+                              <span className="font-medium text-slate-500">
+                                {" · "}
+                                {row.note}
+                              </span>
+                            ) : null}
+                          </p>
+                        ))}
+                      </div>
+                    ) : null}
+                  </section>
                 ) : null}
               </>
             )}
@@ -1176,7 +1381,7 @@ function ExpensesContent() {
               value={note}
               onChange={(e) => setNote(e.target.value)}
               required={mode === "expense"}
-              minLength={mode === "expense" ? 5 : undefined}
+              minLength={mode === "expense" ? 8 : undefined}
               placeholder={
                 mode === "fund_in"
                   ? "VD: Nạp 30tr quỹ vận hành tháng 7"
@@ -1185,7 +1390,10 @@ function ExpensesContent() {
             />
             {mode === "expense" ? (
               <p className="mt-1.5 text-sm text-slate-500">
-                Viết rõ nội dung để đối chiếu sau (ít nhất 5 ký tự).
+                Viết rõ nội dung để đối chiếu sau (ít nhất 8 ký tự).
+                {!canAdjustShopFund
+                  ? ` Chi ≥ ${formatCurrency(MANAGER_EXPENSE_WARN_AMOUNT)} sẽ hỏi xác nhận.`
+                  : ""}
               </p>
             ) : null}
           </label>

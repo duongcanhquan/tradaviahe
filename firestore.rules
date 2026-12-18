@@ -105,6 +105,13 @@ service cloud.firestore {
       allow update, delete: if isInvestorPlus();
     }
 
+    // Chốt ca đếm két — không đổi số dư, chỉ đối chiếu
+    match /cash_counts/{id} {
+      allow read: if isManagerPlus();
+      allow create: if isManagerPlus();
+      allow update, delete: if isInvestorPlus();
+    }
+
     // Khác: chỉ Super Admin
     match /{document=**} {
       allow read, write: if isSuperAdmin();
