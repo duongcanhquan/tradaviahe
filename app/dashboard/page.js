@@ -36,6 +36,7 @@ import { summarizeShopPnl } from "@/lib/pnl";
 import { isSellable, productsByIdMap, subscribeProducts } from "@/lib/products";
 import { isGoodsIncome, sumGoodsIncomeByMethod } from "@/lib/receipts";
 import { isShopOperatingExpense } from "@/lib/expenses";
+import { shopTillBalance } from "@/lib/shopFundCloseMath";
 import { roleLabel } from "@/lib/roles";
 import { formatCurrency } from "@/lib/utils";
 
@@ -267,6 +268,12 @@ function DashboardContent() {
       income: goods.total,
       expense,
       fundIn,
+      /** Két kỳ = nạp + thu TM − chi (không gồm thu CK) */
+      till: shopTillBalance({
+        fundIn,
+        cashSales: goods.cash,
+        expense,
+      }),
       profit: goods.total - expense,
     };
   }, [periodTx]);
@@ -428,11 +435,14 @@ function DashboardContent() {
           />
           <StatCard
             label="Tiền két"
-            value={loadingTx ? 0 : periodPnl.cashProfit}
+            value={loadingTx ? 0 : periodTotals.till}
             tone="brand"
           />
         </div>
-
+        <p className="text-xs leading-snug text-slate-600">
+          Két = nạp quỹ + thu tiền mặt − chi. Thu chuyển khoản vào vốn, không vào
+          két.
+        </p>
       </section>
 
       <section className="glass-panel mb-4 space-y-3 border-amber-200/70 p-3">

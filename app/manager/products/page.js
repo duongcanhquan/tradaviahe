@@ -137,8 +137,12 @@ const emptyForm = {
 };
 
 function ProductsContent() {
-  const { canManageProducts, canDeleteProductGroups, isSuperAdmin } =
-    useAuth();
+  const {
+    canManageProducts,
+    canDeleteProductGroups,
+    canSetInventoryCost,
+    isSuperAdmin,
+  } = useAuth();
   const { showToast } = useToast();
   const [products, setProducts] = useState([]);
   const [groups, setGroups] = useState([]);
@@ -613,16 +617,28 @@ function ProductsContent() {
       const allowPack =
         form.kind === PRODUCT_KIND.INGREDIENT || boughtFinished;
 
+      let nextPrice = Number(form.price) || 0;
+      let nextCost = boughtFinished
+        ? Number(form.cost) || 0
+        : form.kind === PRODUCT_KIND.FINISHED
+          ? recipePreview.unitCost
+          : Number(form.cost) || 0;
+      // Quản lý được set giá khi tạo mới; sửa giá vốn hàng đã có thì chỉ Chủ ĐT / SA.
+      if (editingId && prev) {
+        if (!canSetInventoryCost && form.kind === PRODUCT_KIND.INGREDIENT) {
+          nextCost = Number(prev.cost) || 0;
+        }
+        if (!canSetInventoryCost && boughtFinished) {
+          nextCost = Number(prev.cost) || 0;
+        }
+      }
+
       const payload = {
         name: form.name,
         kind: form.kind,
         unit: form.unit,
-        price: Number(form.price) || 0,
-        cost: boughtFinished
-          ? Number(form.cost) || 0
-          : form.kind === PRODUCT_KIND.FINISHED
-            ? recipePreview.unitCost
-            : Number(form.cost) || 0,
+        price: nextPrice,
+        cost: nextCost,
         costMode: boughtFinished
           ? COST_MODE.MANUAL
           : form.kind === PRODUCT_KIND.FINISHED
@@ -1484,12 +1500,19 @@ function ProductsContent() {
                   type="number"
                   min="0"
                   step="any"
-                  required
+                  required={!editingId || canSetInventoryCost}
+                  disabled={Boolean(editingId) && !canSetInventoryCost}
                   className="field-input money"
                   value={form.cost}
                   onChange={(e) => updateBaseUnitField("cost", e.target.value)}
                   placeholder="vd: 2 hoặc 0.5"
                 />
+                {editingId && !canSetInventoryCost ? (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Đổi giá vốn hàng đã có: chỉ Chủ đầu tư / Super Admin. Khi
+                    nhập hàng cũng dùng giá trên sổ.
+                  </p>
+                ) : null}
               </label>
             ) : null}
 

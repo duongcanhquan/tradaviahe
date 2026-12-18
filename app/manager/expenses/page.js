@@ -97,8 +97,15 @@ const FILTERS = [
 
 function ExpensesContent() {
   const { showToast } = useToast();
-  const { user, profile, role, canManageShop, canDeleteShopFundEntry, canManageShareholderCapital } =
-    useAuth();
+  const {
+    user,
+    profile,
+    role,
+    canManageShop,
+    canAdjustShopFund,
+    canDeleteShopFundEntry,
+    canManageShareholderCapital,
+  } = useAuth();
   const [windowRows, setWindowRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
@@ -356,7 +363,7 @@ function ExpensesContent() {
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
-    if (!editing?.id || !canManageShop) return;
+    if (!editing?.id || !canAdjustShopFund) return;
     setSavingEdit(true);
     try {
       await updateShopFundEntry({
@@ -395,12 +402,19 @@ function ExpensesContent() {
 
   const openMode = (next) => {
     resetForm();
+    if (next === "expense" && !canAdjustShopFund) {
+      setPayMethod("cash");
+    }
     setMode(next);
   };
 
   const handleSave = async (e) => {
     e.preventDefault();
-    if (!canManageShop) {
+    if (mode === "fund_in" && !canAdjustShopFund) {
+      showToast("Chỉ Chủ đầu tư / Super Admin được nạp quỹ", "error");
+      return;
+    }
+    if (mode !== "fund_in" && !canManageShop) {
       showToast("Không có quyền ghi quỹ", "error");
       return;
     }
@@ -439,11 +453,11 @@ function ExpensesContent() {
           category,
           note,
           dateInput,
-          paymentMethod: payMethod,
+          paymentMethod: canAdjustShopFund ? payMethod : "cash",
           user,
           profile,
         });
-        showToast("Đã ghi chi tiêu", "success");
+        showToast("Đã ghi chi từ két tiền mặt", "success");
       }
       closeForm();
     } catch (error) {
@@ -685,24 +699,32 @@ function ExpensesContent() {
           </>
         )}
 
-        {canManageShop ? (
-          <section className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => openMode("fund_in")}
-              className="touch-btn h-14 gap-2 bg-emerald-600 text-sm font-bold text-white"
-            >
-              <ArrowDownCircle className="h-5 w-5" aria-hidden />
-              Nạp quỹ
-            </button>
-            <button
-              type="button"
-              onClick={() => openMode("expense")}
-              className="touch-btn h-14 gap-2 bg-rose-600 text-sm font-bold text-white"
-            >
-              <ArrowUpCircle className="h-5 w-5" aria-hidden />
-              Chi tiêu
-            </button>
+        {canManageShop || canAdjustShopFund ? (
+          <section
+            className={`grid gap-2 ${
+              canAdjustShopFund ? "grid-cols-2" : "grid-cols-1"
+            }`}
+          >
+            {canAdjustShopFund ? (
+              <button
+                type="button"
+                onClick={() => openMode("fund_in")}
+                className="touch-btn h-14 gap-2 bg-emerald-600 text-sm font-bold text-white"
+              >
+                <ArrowDownCircle className="h-5 w-5" aria-hidden />
+                Nạp quỹ
+              </button>
+            ) : null}
+            {canManageShop ? (
+              <button
+                type="button"
+                onClick={() => openMode("expense")}
+                className="touch-btn h-14 gap-2 bg-rose-600 text-sm font-bold text-white"
+              >
+                <ArrowUpCircle className="h-5 w-5" aria-hidden />
+                Chi tiêu
+              </button>
+            ) : null}
           </section>
         ) : null}
 
@@ -839,22 +861,32 @@ function ExpensesContent() {
               title="Chưa có dòng nào"
               description="Thử đổi bộ lọc hoặc ghi nạp quỹ / chi tiêu."
               action={
-                canManageShop ? (
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openMode("fund_in")}
-                      className="touch-btn h-11 bg-emerald-600 text-sm font-bold text-white"
-                    >
-                      Nạp quỹ
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openMode("expense")}
-                      className="touch-btn h-11 bg-rose-600 text-sm font-bold text-white"
-                    >
-                      Chi tiêu
-                    </button>
+                canManageShop || canAdjustShopFund ? (
+                  <div
+                    className={`grid gap-2 ${
+                      canAdjustShopFund && canManageShop
+                        ? "grid-cols-2"
+                        : "grid-cols-1"
+                    }`}
+                  >
+                    {canAdjustShopFund ? (
+                      <button
+                        type="button"
+                        onClick={() => openMode("fund_in")}
+                        className="touch-btn h-11 bg-emerald-600 text-sm font-bold text-white"
+                      >
+                        Nạp quỹ
+                      </button>
+                    ) : null}
+                    {canManageShop ? (
+                      <button
+                        type="button"
+                        onClick={() => openMode("expense")}
+                        className="touch-btn h-11 bg-rose-600 text-sm font-bold text-white"
+                      >
+                        Chi tiêu
+                      </button>
+                    ) : null}
                   </div>
                 ) : null
               }
@@ -915,7 +947,7 @@ function ExpensesContent() {
                           </p>
                         </div>
                         <div className="flex shrink-0 flex-col gap-2">
-                          {canManageShop && isShopFundEditable(row) ? (
+                          {canAdjustShopFund && isShopFundEditable(row) ? (
                             <button
                               type="button"
                               aria-label="Sửa"
@@ -980,13 +1012,16 @@ function ExpensesContent() {
       </div>
 
       <BottomSheet
-        open={canManageShop && Boolean(mode)}
+        open={
+          Boolean(mode) &&
+          (mode === "fund_in" ? canAdjustShopFund : canManageShop)
+        }
         onClose={closeForm}
-        title={mode === "fund_in" ? "Nạp tiền quỹ" : "Ghi khoản chi"}
+        title={mode === "fund_in" ? "Nạp tiền quỹ" : "Chi từ két tiền mặt"}
         subtitle={
           mode === "fund_in"
             ? "Không tính doanh thu bán hàng"
-            : "Trừ quỹ · ghi chi phí tháng"
+            : "Trừ két · bắt buộc ghi rõ chi gì"
         }
         labelledBy="expenses-form-sheet"
         footer={
@@ -1036,24 +1071,43 @@ function ExpensesContent() {
           </label>
 
           {mode === "expense" ? (
-            <label className="block">
-              <FieldLabel>Hạng mục</FieldLabel>
-              <select
-                className="field-input"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                required
-              >
-                {MANUAL_EXPENSE_CATEGORIES.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-              <p className="mt-1.5 text-sm text-slate-500">
-                Nhập hàng ghi ở màn Nhập hàng.
-              </p>
-            </label>
+            <>
+              <label className="block">
+                <FieldLabel>Hạng mục</FieldLabel>
+                <select
+                  className="field-input"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  required
+                >
+                  {MANUAL_EXPENSE_CATEGORIES.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1.5 text-sm text-slate-500">
+                  Nhập hàng ghi ở màn Nhập hàng. Quản lý chỉ chi tiền mặt từ két.
+                </p>
+              </label>
+              {canAdjustShopFund ? (
+                <label className="block">
+                  <FieldLabel>Hình thức</FieldLabel>
+                  <select
+                    className="field-input"
+                    value={payMethod}
+                    onChange={(e) => setPayMethod(e.target.value)}
+                  >
+                    <option value="cash">Tiền mặt (két)</option>
+                    <option value="banking">Chuyển khoản</option>
+                  </select>
+                </label>
+              ) : (
+                <p className="rounded-2xl bg-rose-50 px-3 py-3 text-sm font-semibold text-rose-900 ring-1 ring-rose-100">
+                  Chi từ két tiền mặt · trừ đúng số tiền dưới đây.
+                </p>
+              )}
+            </>
           ) : (
             <>
               <label className="block">
@@ -1113,24 +1167,33 @@ function ExpensesContent() {
           </label>
 
           <label className="block">
-            <FieldLabel optional>Ghi chú</FieldLabel>
+            <FieldLabel optional={mode === "fund_in"}>
+              {mode === "expense" ? "Chi gì (bắt buộc)" : "Ghi chú"}
+            </FieldLabel>
             <input
               type="text"
               className="field-input"
               value={note}
               onChange={(e) => setNote(e.target.value)}
+              required={mode === "expense"}
+              minLength={mode === "expense" ? 5 : undefined}
               placeholder={
                 mode === "fund_in"
                   ? "VD: Nạp 30tr quỹ vận hành tháng 7"
-                  : "VD: Nhập trà đường · sửa bếp"
+                  : "VD: mua đá · trả điện tháng 3 · sửa bếp"
               }
             />
+            {mode === "expense" ? (
+              <p className="mt-1.5 text-sm text-slate-500">
+                Viết rõ nội dung để đối chiếu sau (ít nhất 5 ký tự).
+              </p>
+            ) : null}
           </label>
         </form>
       </BottomSheet>
 
       <BottomSheet
-        open={canManageShop && Boolean(editing)}
+        open={canAdjustShopFund && Boolean(editing)}
         onClose={closeEdit}
         title={isFundIn(editing) ? "Sửa nạp quỹ" : "Sửa khoản chi"}
         subtitle={editing ? shopFundSourceLabel(editing) : null}
@@ -1220,13 +1283,21 @@ function ExpensesContent() {
             ) : null}
           </label>
           <label className="block">
-            <FieldLabel optional>Ghi chú</FieldLabel>
+            <FieldLabel optional={isFundIn(editing)}>
+              {isFundIn(editing) ? "Ghi chú" : "Chi gì (bắt buộc)"}
+            </FieldLabel>
             <input
               type="text"
               className="field-input"
               value={editNote}
               onChange={(e) => setEditNote(e.target.value)}
-              placeholder="Mô tả khoản chi / nạp"
+              required={!isFundIn(editing)}
+              minLength={isFundIn(editing) ? undefined : 5}
+              placeholder={
+                isFundIn(editing)
+                  ? "Mô tả khoản nạp"
+                  : "VD: mua đá · trả điện tháng 3"
+              }
             />
           </label>
         </form>

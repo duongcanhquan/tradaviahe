@@ -187,6 +187,7 @@ function InventoryContent() {
     role,
     canChooseInventoryFundSource,
     canManageProducts,
+    canSetInventoryCost,
     canStocktake,
     isSuperAdmin,
   } = useAuth();
@@ -527,7 +528,7 @@ function InventoryContent() {
       return;
     }
     const isFin = editing.kind === PRODUCT_KIND.FINISHED;
-    const sellPrice = isFin ? parseUnitCostInput(editForm.price) : 0;
+    const sellPrice = parseUnitCostInput(editForm.price);
     if (isFin && sellPrice <= 0) {
       showToast("Thành phẩm cần giá bán (POS)", "error");
       return;
@@ -540,7 +541,9 @@ function InventoryContent() {
     }
     setSavingEdit(true);
     try {
-      const baseCost = parseUnitCostInput(editForm.cost);
+      const baseCost = canSetInventoryCost
+        ? parseUnitCostInput(editForm.cost)
+        : Number(editing.cost) || 0;
       const pack = resolvePackPayload({
         packEnabled: editForm.packEnabled,
         packLabel: editForm.packLabel,
@@ -635,23 +638,42 @@ function InventoryContent() {
       packFactor: factor,
     });
     const selectedUnit = findUnit(ready, unitId) || picked;
-    const hasCost = d.cost !== undefined && String(d.cost).trim() !== "";
-    const nextCost = hasCost
-      ? parseUnitCostInput(d.cost)
-      : Math.round(Number(selectedUnit?.sellCost) || Number(product.cost) || 0);
+    const hasCost =
+      canSetInventoryCost &&
+      d.cost !== undefined &&
+      String(d.cost).trim() !== "";
+    const catalogCost = Math.round(
+      Number(selectedUnit?.sellCost) ||
+        (Number(product.cost) || 0) *
+          Math.max(1, Number(selectedUnit?.factor) || 1) ||
+        0
+    );
+    const nextCost = hasCost ? parseUnitCostInput(d.cost) : catalogCost;
     const payMethod = d.payMethod === "banking" ? "banking" : "cash";
     const fundSource =
       canChooseInventoryFundSource && d.fundSource === "capital"
         ? "capital"
         : "shop";
 
-    if (addQty <= 0 && !hasCost) {
-      showToast("Nhập số lượng nhập thêm hoặc giá nhập mới", "error");
-      return;
+    if (addQty <= 0) {
+      if (!canSetInventoryCost || !hasCost) {
+        showToast(
+          canSetInventoryCost
+            ? "Nhập số lượng nhập thêm hoặc giá nhập mới"
+            : "Nhập số lượng để nhập hàng",
+          "error"
+        );
+        return;
+      }
     }
 
     if (addQty > 0 && nextCost <= 0) {
-      showToast("Nhập giá nhập > 0 để trừ quỹ (TM/CK)", "error");
+      showToast(
+        canSetInventoryCost
+          ? "Nhập giá nhập > 0 để trừ quỹ (TM/CK)"
+          : "Chưa có giá vốn trên sổ — nhờ Chủ đầu tư / Super Admin ghi giá trước",
+        "error"
+      );
       return;
     }
 
@@ -701,32 +723,32 @@ function InventoryContent() {
           "success"
         );
       } else {
+        if (!canSetInventoryCost || !hasCost) {
+          showToast("Không có quyền chỉ sửa giá vốn", "error");
+          return;
+        }
         const payload = {
           updatedAt: serverTimestamp(),
         };
-        if (hasCost) {
-          const baseCost = nextCost;
-          payload.cost = baseCost;
-          payload.costMode = COST_MODE.MANUAL;
-          const norm = normalizeProductUnits(product);
-          if (norm.enabled && norm.units.length) {
-            payload.units = norm.units.map((u) => ({
-              ...u,
-              sellCost: Math.round(
-                baseCost * Math.max(1, Number(u.factor) || 1)
-              ),
-            }));
-            payload.packaging = {
-              enabled: true,
-              baseUnit: norm.baseUnit,
-            };
-            payload.unit = norm.baseUnit;
-          }
+        const baseCost = nextCost;
+        payload.cost = baseCost;
+        payload.costMode = COST_MODE.MANUAL;
+        const norm = normalizeProductUnits(product);
+        if (norm.enabled && norm.units.length) {
+          payload.units = norm.units.map((u) => ({
+            ...u,
+            sellCost: Math.round(
+              baseCost * Math.max(1, Number(u.factor) || 1)
+            ),
+          }));
+          payload.packaging = {
+            enabled: true,
+            baseUnit: norm.baseUnit,
+          };
+          payload.unit = norm.baseUnit;
         }
         await updateDoc(doc(db, "products", product.id), payload);
-        if (hasCost) {
-          await recomputeRecipeCosts(products);
-        }
+        await recomputeRecipeCosts(products);
         showToast(
           hasCost
             ? `Đã cập nhật giá vốn · ${product.name}`
@@ -1095,23 +1117,25 @@ function InventoryContent() {
         ) : null}
       </section>
 
-      <button
-        type="button"
-        onClick={() => {
-          setShowAdd(true);
-          setForm(
-            emptyForm(
-              filter === "finished"
-                ? PRODUCT_KIND.FINISHED
-                : PRODUCT_KIND.INGREDIENT
-            )
-          );
-        }}
-        className="touch-btn mb-3 h-12 w-full gap-2 bg-white text-sm font-bold text-slate-700 ring-1 ring-slate-200"
-      >
-        <Plus className="h-4 w-4" aria-hidden />
-        Thêm hàng kho mới
-      </button>
+      {canManageProducts ? (
+        <button
+          type="button"
+          onClick={() => {
+            setShowAdd(true);
+            setForm(
+              emptyForm(
+                filter === "finished"
+                  ? PRODUCT_KIND.FINISHED
+                  : PRODUCT_KIND.INGREDIENT
+              )
+            );
+          }}
+          className="touch-btn mb-3 h-12 w-full gap-2 bg-white text-sm font-bold text-slate-700 ring-1 ring-slate-200"
+        >
+          <Plus className="h-4 w-4" aria-hidden />
+          Thêm hàng kho mới
+        </button>
+      ) : null}
 
       <BottomSheet
         open={showAdd}
@@ -1537,10 +1561,16 @@ function InventoryContent() {
                 step="any"
                 className="field-input money"
                 value={editForm.cost}
+                disabled={!canSetInventoryCost}
                 onChange={(e) =>
                   setEditForm((f) => ({ ...f, cost: e.target.value }))
                 }
               />
+              {!canSetInventoryCost ? (
+                <p className="mt-1 text-xs text-slate-500">
+                  Chỉ Chủ đầu tư / Super Admin đổi giá vốn.
+                </p>
+              ) : null}
             </label>
             {editing?.kind === PRODUCT_KIND.FINISHED ? (
               <label className="block">
@@ -1554,10 +1584,10 @@ function InventoryContent() {
                   step="any"
                   className="field-input money"
                   value={editForm.price}
-                  onChange={(e) =>
-                    setEditForm((f) => ({ ...f, price: e.target.value }))
-                  }
-                />
+                onChange={(e) =>
+                  setEditForm((f) => ({ ...f, price: e.target.value }))
+                }
+              />
               </label>
             ) : null}
             {isSuperAdmin ? (
@@ -1783,23 +1813,25 @@ function InventoryContent() {
             title="Chưa có hàng trong bộ lọc"
             description="Đổi lọc / tìm tên, hoặc thêm hàng kho mới."
             action={
-              <button
-                type="button"
-                onClick={() => {
-                  setShowAdd(true);
-                  setForm(
-                    emptyForm(
-                      filter === "finished"
-                        ? PRODUCT_KIND.FINISHED
-                        : PRODUCT_KIND.INGREDIENT
-                    )
-                  );
-                }}
-                className="touch-btn h-12 w-full gap-2 bg-brand-700 text-white"
-              >
-                <Plus className="h-4 w-4" aria-hidden />
-                Thêm hàng kho mới
-              </button>
+              canManageProducts ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAdd(true);
+                    setForm(
+                      emptyForm(
+                        filter === "finished"
+                          ? PRODUCT_KIND.FINISHED
+                          : PRODUCT_KIND.INGREDIENT
+                      )
+                    );
+                  }}
+                  className="touch-btn h-12 w-full gap-2 bg-brand-700 text-white"
+                >
+                  <Plus className="h-4 w-4" aria-hidden />
+                  Thêm hàng kho mới
+                </button>
+              ) : null
             }
           />
         ) : (
@@ -1825,11 +1857,17 @@ function InventoryContent() {
             const baseQtyPreview = Math.round(
               (Number(d.addQty) || 0) * packFactor
             );
-            const previewCost = d.cost !== undefined && String(d.cost).trim() !== ""
-              ? parseUnitCostInput(d.cost)
-              : Math.round(
-                  Number(selectedUnit?.sellCost) || Number(product.cost) || 0
-                );
+            const previewCost =
+              canSetInventoryCost &&
+              d.cost !== undefined &&
+              String(d.cost).trim() !== ""
+                ? parseUnitCostInput(d.cost)
+                : Math.round(
+                    Number(selectedUnit?.sellCost) ||
+                      (Number(product.cost) || 0) *
+                        Math.max(1, Number(selectedUnit?.factor) || 1) ||
+                      0
+                  );
             return (
               <article key={product.id} className="card-panel space-y-3">
                 <div className="flex items-start justify-between gap-2">
@@ -1974,22 +2012,38 @@ function InventoryContent() {
                       />
                     </label>
                   ) : null}
-                  <label className="block col-span-2">
-                    <FieldLabel>
-                      Giá nhập lần này / {selectedUnit?.label || "đv"}
-                    </FieldLabel>
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      step="any"
-                      className="field-input money"
-                      placeholder={String(previewCost)}
-                      value={d.cost ?? ""}
-                      onChange={(e) =>
-                        setDraft(product.id, { cost: e.target.value })
-                      }
-                    />
+                  <div className="col-span-2 space-y-1">
+                    {canSetInventoryCost ? (
+                      <label className="block">
+                        <FieldLabel>
+                          Giá nhập lần này / {selectedUnit?.label || "đv"}
+                        </FieldLabel>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min="0"
+                          step="any"
+                          className="field-input money"
+                          placeholder={String(previewCost)}
+                          value={d.cost ?? ""}
+                          onChange={(e) =>
+                            setDraft(product.id, { cost: e.target.value })
+                          }
+                        />
+                      </label>
+                    ) : (
+                      <p className="rounded-2xl bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-700 ring-1 ring-slate-200">
+                        Giá vốn trên sổ:{" "}
+                        <span className="money text-brand-800">
+                          {formatCurrency(previewCost)}
+                        </span>
+                        {" / "}
+                        {selectedUnit?.label || "đv"}
+                        <span className="mt-1 block text-xs font-medium text-slate-500">
+                          Quản lý không đổi giá — nhờ Chủ đầu tư nếu giá sai.
+                        </span>
+                      </p>
+                    )}
                     {(() => {
                       const qty = Number(d.addQty) || 0;
                       if (qty <= 0 || !selectedUnit || previewCost <= 0) {
@@ -2016,7 +2070,7 @@ function InventoryContent() {
                         return null;
                       }
                       return (
-                        <p className="mt-1 text-sm font-semibold leading-snug text-emerald-800">
+                        <p className="text-sm font-semibold leading-snug text-emerald-800">
                           {qty} {selectedUnit.label}
                           {packFactor > 1
                             ? ` × ${packFactor} ${packaging.baseUnit}`
@@ -2043,7 +2097,7 @@ function InventoryContent() {
                         </p>
                       );
                     })()}
-                  </label>
+                  </div>
                 </div>
 
                 <div className="space-y-2 rounded-2xl bg-rose-50 p-3 ring-1 ring-rose-100">
