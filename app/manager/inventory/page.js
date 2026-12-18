@@ -50,6 +50,7 @@ import { db } from "@/lib/firebase";
 import { CAPITAL_COLLECTION } from "@/lib/shareholderCapital";
 import {
   buildIngredientPackUnits,
+  catalogReceiveUnitPrice,
   defaultIngredientPackHint,
   deriveReceiveCostUpdate,
   findUnit,
@@ -656,15 +657,7 @@ function InventoryContent() {
       canSetInventoryCost &&
       d.cost !== undefined &&
       String(d.cost).trim() !== "";
-    const unitFactor = Math.max(
-      1,
-      Number(selectedUnit?.factor) || factor || 1
-    );
-    const fromCost = Math.round((Number(product.cost) || 0) * unitFactor);
-    const catalogCost =
-      fromCost > 0
-        ? fromCost
-        : Math.round(Number(selectedUnit?.sellCost) || 0);
+    const catalogCost = catalogReceiveUnitPrice(product, selectedUnit);
     const nextCost = hasCost ? parseUnitCostInput(d.cost) : catalogCost;
     const payMethod = d.payMethod === "banking" ? "banking" : "cash";
     const fundSource =
@@ -1898,21 +1891,16 @@ function InventoryContent() {
               selectedUnit && packFactor > 0
                 ? Math.round((Number(d.addQty) || 0) * packFactor)
                 : 0;
-            const previewFactor = isPackUnit
-              ? packFactorTyped
-              : Math.max(1, Number(selectedUnit?.factor) || 1);
-            const previewFromCost =
-              selectedUnit && previewFactor > 0
-                ? Math.round((Number(product.cost) || 0) * previewFactor)
-                : 0;
+            const previewUnit =
+              selectedUnit && isPackUnit && packFactorTyped >= 2
+                ? { ...selectedUnit, factor: packFactorTyped }
+                : selectedUnit;
             const previewCost =
               canSetInventoryCost &&
               d.cost !== undefined &&
               String(d.cost).trim() !== ""
                 ? parseUnitCostInput(d.cost)
-                : previewFromCost > 0
-                  ? previewFromCost
-                  : Math.round(Number(selectedUnit?.sellCost) || 0);
+                : catalogReceiveUnitPrice(product, previewUnit);
             return (
               <article key={product.id} className="card-panel space-y-3">
                 <div className="flex items-start justify-between gap-2">
@@ -2003,13 +1991,16 @@ function InventoryContent() {
                         const next = receiveUnits.find(
                           (unit) => unit.id === e.target.value
                         );
+                        const known =
+                          next && Number(next.factor) > 1
+                            ? String(Math.round(Number(next.factor)))
+                            : "";
                         setDraft(product.id, {
                           unitId: e.target.value,
-                          // Không gắn sẵn hệ số — tự nhập khi chọn kiện
-                          packFactor: "",
+                          // Prefill từ sổ nếu đã có ×N; kiện mới vẫn để trống
+                          packFactor: known,
                           addQty: d.addQty ?? "",
                         });
-                        void next;
                       }}
                     >
                       <option value="">— Chọn lẻ / thùng —</option>

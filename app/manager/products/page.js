@@ -63,6 +63,7 @@ import {
   buildRetailPackPreset,
   defaultIngredientPackHint,
 } from "@/lib/packaging";
+import { estimateRecipeServingsLeft } from "@/lib/stock";
 import { formatBaseQty, usageUnitsForIngredient } from "@/lib/units";
 import { cn, formatCurrency } from "@/lib/utils";
 
@@ -125,6 +126,7 @@ const emptyForm = {
   price: "",
   cost: "",
   costMode: COST_MODE.RECIPE,
+  estimatedServings: 100,
   groupId: "drinks",
   inStock: "0",
   active: true,
@@ -318,6 +320,7 @@ function ProductsContent() {
       costMode: useRecipe ? COST_MODE.RECIPE : COST_MODE.MANUAL,
       groupId: row.groupId || "",
       inStock: row.inStock != null ? String(row.inStock) : "0",
+      estimatedServings: Math.max(1, Number(row.estimatedServings) || 100),
       active: row.active !== false,
       packaging: {
         enabled: packagingEnabled,
@@ -356,6 +359,25 @@ function ProductsContent() {
       byId
     );
   }, [form.kind, form.costMode, form.recipe, form.price, byId]);
+
+  /** Ước suất còn bán được từ tồn NL (khi sửa CT). */
+  const recipeServingsLeft = useMemo(() => {
+    if (
+      form.kind !== PRODUCT_KIND.FINISHED ||
+      form.costMode !== COST_MODE.RECIPE
+    ) {
+      return null;
+    }
+    return estimateRecipeServingsLeft(
+      {
+        kind: PRODUCT_KIND.FINISHED,
+        costMode: COST_MODE.RECIPE,
+        recipe: form.recipe,
+        estimatedServings: form.estimatedServings,
+      },
+      byId
+    );
+  }, [form.kind, form.costMode, form.recipe, form.estimatedServings, byId]);
 
   const addRecipeLine = ({ virtual = false } = {}) => {
     if (virtual) {
@@ -1874,6 +1896,24 @@ function ProductsContent() {
                           </span>
                         ) : null}
                       </p>
+                      {recipeServingsLeft != null ? (
+                        <p
+                          className={cn(
+                            "text-sm font-semibold",
+                            recipeServingsLeft <= 0
+                              ? "text-rose-700"
+                              : recipeServingsLeft <= 5
+                                ? "text-amber-800"
+                                : "text-slate-600"
+                          )}
+                        >
+                          {recipeServingsLeft <= 0
+                            ? "NL/TP trong CT đã hết — POS không bán được món này"
+                            : recipeServingsLeft <= 5
+                              ? `NL sắp hết · còn ~${recipeServingsLeft} suất`
+                              : `Tồn NL đủ ~${recipeServingsLeft} suất`}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
             ) : null}

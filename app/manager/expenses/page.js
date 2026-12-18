@@ -63,7 +63,9 @@ import {
   cashCountDiff,
   recordCashCount,
   subscribeCashCountsForDay,
+  subscribeCashCountsInRange,
 } from "@/lib/cashCount";
+import { summarizeRowsForFundClose } from "@/lib/shopFundCloseMath";
 import { firestoreErrorMessage } from "@/lib/firestoreErrors";
 import {
   readAllTransactionsInRange,
@@ -78,6 +80,7 @@ import {
   lifetimeFundLabel,
   previousMonthKey,
 } from "@/lib/shopFundClose";
+// combineLifetimeWithMonth also used as till-on-hand for chốt ca
 import {
   cn,
   formatCurrency,
@@ -135,6 +138,8 @@ function ExpensesContent() {
   const [cashNote, setCashNote] = useState("");
   const [savingCash, setSavingCash] = useState(false);
   const [cashCounts, setCashCounts] = useState([]);
+  /** Két lũy kế đến hôm nay (chốt tháng trước + MTD) — dùng chốt ca */
+  const [tillOnHand, setTillOnHand] = useState(null);
   const [page, setPage] = useState(1);
   const [mode, setMode] = useState(null); // null | fund_in | expense
 
@@ -223,9 +228,33 @@ function ExpensesContent() {
           if (!cancelled) setClosingFund(false);
         }
       } else if (!cancelled) {
-        setLifetimeClose(null);
         setClosingFund(false);
         setCloseProgress("");
+        if (presetId === "day") {
+          // Chốt ca cần két LŨY KẾ (= chốt hết tháng trước + cả tháng này).
+          try {
+            const result = await ensurePreviousMonthShopFundClose(new Date());
+            const mFrom = `${String(dateFrom || dateTo).slice(0, 7)}-01`;
+            const monthRows = await readAllTransactionsInRange(
+              mFrom,
+              dateTo || dateFrom
+            );
+            const mtd = summarizeRowsForFundClose(monthRows);
+            const hand = combineLifetimeWithMonth(result.close, mtd).balance;
+            if (!cancelled) {
+              setLifetimeClose(result.close);
+              setTillOnHand(hand);
+            }
+          } catch {
+            if (!cancelled) {
+              setLifetimeClose(null);
+              setTillOnHand(null);
+            }
+          }
+        } else {
+          setLifetimeClose(null);
+          setTillOnHand(null);
+        }
       }
 
       if (cancelled) return;
@@ -255,22 +284,31 @@ function ExpensesContent() {
   }, [ledgerOn, dateFrom, dateTo, presetId, showToast]);
 
   useEffect(() => {
-    if (!ledgerOn || presetId !== "day" || !canManageShop) {
+    if (!ledgerOn || !canManageShop) {
       setCashCounts([]);
       return undefined;
     }
-    return subscribeCashCountsForDay(
-      todayKey(),
-      (rows) => setCashCounts(rows),
-      (error) => {
-        console.error(error);
-        showToast(
-          firestoreErrorMessage(error, "Không tải được phiếu đếm két"),
-          "error"
-        );
-      }
-    );
-  }, [ledgerOn, presetId, canManageShop, showToast]);
+    const onErr = (error) => {
+      console.error(error);
+      showToast(
+        firestoreErrorMessage(error, "Không tải được phiếu đếm két"),
+        "error"
+      );
+    };
+    if (presetId === "day") {
+      return subscribeCashCountsForDay(todayKey(), setCashCounts, onErr);
+    }
+    if (presetId === "week" || presetId === "month") {
+      return subscribeCashCountsInRange(
+        dateFrom,
+        dateTo,
+        setCashCounts,
+        onErr
+      );
+    }
+    setCashCounts([]);
+    return undefined;
+  }, [ledgerOn, presetId, canManageShop, dateFrom, dateTo, showToast]);
 
   const fundRows = useMemo(
     () =>
@@ -515,6 +553,9 @@ function ExpensesContent() {
     }
   };
 
+  const cashExpected =
+    tillOnHand != null ? tillOnHand : Number(summary.balance) || 0;
+
   const handleCashCount = async (e) => {
     e.preventDefault();
     if (!canManageShop) {
@@ -524,7 +565,7 @@ function ExpensesContent() {
     setSavingCash(true);
     try {
       const result = await recordCashCount({
-        expected: summary.balance,
+        expected: cashExpected,
         counted: cashCounted,
         note: cashNote,
         businessDate: todayKey(),
@@ -533,7 +574,7 @@ function ExpensesContent() {
       });
       showToast(
         result.diff === 0
-          ? "Đã chốt ca — khớp két sổ"
+          ? "Đã chốt ca — khớp két sổ (lũy kế)"
           : `Đã chốt ca · lệch ${formatCurrency(result.diff)}`,
         result.diff === 0 ? "success" : "info"
       );
@@ -774,16 +815,35 @@ function ExpensesContent() {
                   </p>
                 ) : null}
 
-                {presetId === "day" && canManageShop ? (
+                {canManageShop &&
+                (presetId === "day" ||
+                  presetId === "week" ||
+                  presetId === "month") ? (
                   <section className="card-panel space-y-3 border border-amber-200/80 bg-amber-50/40">
                     <SectionHeader
-                      title="Chốt ca · đếm tiền mặt"
-                      hint="Không đổi két sổ — chỉ đối chiếu"
+                      title={
+                        presetId === "day"
+                          ? "Chốt ca · đếm tiền mặt"
+                          : "Lịch sử đếm két"
+                      }
+                      hint={
+                        presetId === "day"
+                          ? "So với két lũy kế · không đổi sổ"
+                          : rangeLabel
+                      }
                     />
+                    {presetId === "day" ? (
+                    <>
                     <p className="text-sm text-slate-600">
-                      Két sổ hôm nay:{" "}
+                      Két sổ lũy kế (đến hôm nay):{" "}
                       <span className="money font-bold text-brand-800">
-                        <Money amount={summary.balance} />
+                        <Money amount={cashExpected} />
+                      </span>
+                      <span className="mt-1 block text-xs text-slate-500">
+                        Biến động hôm nay: <Money amount={summary.balance} />
+                        {tillOnHand == null
+                          ? " · đang lấy bản chốt tháng trước…"
+                          : ""}
                       </span>
                     </p>
                     <form onSubmit={handleCashCount} className="space-y-3">
@@ -804,20 +864,17 @@ function ExpensesContent() {
                         <p
                           className={cn(
                             "text-sm font-bold",
-                            cashCountDiff(summary.balance, cashCounted) === 0
+                            cashCountDiff(cashExpected, cashCounted) === 0
                               ? "text-emerald-700"
                               : "text-rose-700"
                           )}
                         >
                           Lệch:{" "}
                           <Money
-                            amount={cashCountDiff(
-                              summary.balance,
-                              cashCounted
-                            )}
+                            amount={cashCountDiff(cashExpected, cashCounted)}
                           />
                           {Math.abs(
-                            cashCountDiff(summary.balance, cashCounted)
+                            cashCountDiff(cashExpected, cashCounted)
                           ) >= CASH_COUNT_WARN_DIFF
                             ? " · cần ghi lý do"
                             : ""}
@@ -828,8 +885,8 @@ function ExpensesContent() {
                           optional={
                             Math.abs(
                               cashCountDiff(
-                                summary.balance,
-                                cashCounted || summary.balance
+                                cashExpected,
+                                cashCounted || cashExpected
                               )
                             ) < CASH_COUNT_WARN_DIFF
                           }
@@ -837,8 +894,8 @@ function ExpensesContent() {
                           Ghi chú
                           {Math.abs(
                             cashCountDiff(
-                              summary.balance,
-                              cashCounted || summary.balance
+                              cashExpected,
+                              cashCounted || cashExpected
                             )
                           ) >= CASH_COUNT_WARN_DIFF
                             ? " (bắt buộc khi lệch lớn)"
@@ -864,17 +921,29 @@ function ExpensesContent() {
                         {savingCash ? "Đang lưu…" : "Lưu đếm két / chốt ca"}
                       </button>
                     </form>
+                    </>
+                    ) : null}
                     {cashCounts.length ? (
-                      <div className="space-y-2 border-t border-amber-200/80 pt-3">
+                      <div
+                        className={cn(
+                          "space-y-2",
+                          presetId === "day" &&
+                            "border-t border-amber-200/80 pt-3"
+                        )}
+                      >
                         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                          Đã đếm hôm nay
+                          {presetId === "day"
+                            ? "Đã đếm hôm nay"
+                            : "Phiếu đếm trong kỳ"}
                         </p>
-                        {cashCounts.slice(0, 5).map((row) => (
+                        {cashCounts.slice(0, 8).map((row) => (
                           <p
                             key={row.id}
                             className="text-sm font-semibold text-slate-700"
                           >
-                            Đếm <Money amount={row.counted} />
+                            {row.dateKey || row.businessDate || ""}
+                            {" · đếm "}
+                            <Money amount={row.counted} />
                             {" · sổ "}
                             <Money amount={row.expected} />
                             {" · lệch "}
@@ -896,6 +965,10 @@ function ExpensesContent() {
                           </p>
                         ))}
                       </div>
+                    ) : presetId !== "day" ? (
+                      <p className="text-sm text-slate-500">
+                        Chưa có phiếu đếm két trong kỳ này.
+                      </p>
                     ) : null}
                   </section>
                 ) : null}
@@ -1392,7 +1465,7 @@ function ExpensesContent() {
               <p className="mt-1.5 text-sm text-slate-500">
                 Viết rõ nội dung để đối chiếu sau (ít nhất 8 ký tự).
                 {!canAdjustShopFund
-                  ? ` Chi ≥ ${formatCurrency(MANAGER_EXPENSE_WARN_AMOUNT)} sẽ hỏi xác nhận.`
+                  ? ` Chi ≥ ${formatCurrency(MANAGER_EXPENSE_WARN_AMOUNT)} hỏi xác nhận và cần ghi chú ≥ 20 ký tự (có chứng từ).`
                   : ""}
               </p>
             ) : null}

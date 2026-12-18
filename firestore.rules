@@ -31,10 +31,13 @@ service cloud.firestore {
       return userRole() == 'superadmin';
     }
 
-    // POS trừ/hoàn tồn: NV chỉ được sửa inStock (+ updatedAt), không đổi giá/tên.
-    function onlyStockFields() {
+    // POS trừ tồn: NV chỉ giảm inStock (không tự tăng tồn / không đổi giá).
+    function onlyStockDecrease() {
       return request.resource.data.diff(resource.data).affectedKeys()
-        .hasOnly(['inStock', 'updatedAt']);
+          .hasOnly(['inStock', 'updatedAt'])
+        && request.resource.data.inStock is number
+        && request.resource.data.inStock >= 0
+        && request.resource.data.inStock <= resource.data.inStock;
     }
 
     // Map tên đăng nhập → Auth (cần đọc trước khi login)
@@ -57,9 +60,9 @@ service cloud.firestore {
     match /products/{id} {
       allow read: if signedIn();
       allow create: if isManagerPlus();
-      // QL+ sửa đầy đủ; NV chỉ trừ/hoàn tồn khi bán/xóa bill
+      // QL+ sửa đầy đủ; NV chỉ được giảm tồn khi bán (hoàn tồn = Chủ ĐT xóa bill)
       allow update: if isManagerPlus()
-        || (isEmployeePlus() && onlyStockFields());
+        || (isEmployeePlus() && onlyStockDecrease());
       allow delete: if isInvestorPlus();
     }
 

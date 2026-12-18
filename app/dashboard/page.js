@@ -59,7 +59,7 @@ const PERIOD_BUTTONS = [
   },
   {
     id: "month",
-    label: "Doanh thu tháng",
+    label: "Tháng",
     idle: "bg-amber-50 text-amber-950 ring-amber-200",
     on: "bg-amber-500 text-white ring-amber-600",
   },
