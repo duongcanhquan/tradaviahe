@@ -123,6 +123,7 @@ function ExpensesContent() {
     canManageShareholderCapital,
   } = useAuth();
   const [windowRows, setWindowRows] = useState([]);
+  const [ledgerTick, setLedgerTick] = useState(0);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("all");
   const [dateFrom, setDateFrom] = useState(() => todayInputValue());
@@ -292,7 +293,9 @@ function ExpensesContent() {
     return () => {
       cancelled = true;
     };
-  }, [ledgerOn, dateFrom, dateTo, presetId, showToast]);
+  }, [ledgerOn, dateFrom, dateTo, presetId, showToast, ledgerTick]);
+
+  const reloadLedger = () => setLedgerTick((n) => n + 1);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -478,6 +481,7 @@ function ExpensesContent() {
       });
       showToast("Đã cập nhật khoản quỹ", "success");
       closeEdit();
+      reloadLedger();
     } catch (error) {
       console.error(error);
       showToast(error?.message || "Sửa thất bại", "error");
@@ -572,6 +576,7 @@ function ExpensesContent() {
         showToast("Đã ghi chi từ két tiền mặt", "success");
       }
       closeForm();
+      reloadLedger();
     } catch (error) {
       console.error(error);
       showToast(error?.message || "Lưu thất bại", "error");
@@ -641,25 +646,29 @@ function ExpensesContent() {
           role,
         });
         showToast("Đã hủy phiếu nhập. Tồn, quỹ và giá vốn đã đảo.", "success");
+        reloadLedger();
       } catch (error) {
         console.error(error);
         if (receiveVoidBlockedByStock(error)) {
           const force = window.confirm(
             `${error.message}\n\n` +
-              `Xóa chỉ dòng tiền ${formatCurrency(row.amount)} và trả về quỹ?\n` +
-              `Tồn và giá vốn giữ nguyên.`
+              `Xóa dòng tiền ${formatCurrency(row.amount)}, trả về quỹ, và trả giá vốn về trước phiếu?\n` +
+              `Tồn giữ nguyên — chỉnh ở Kiểm kho nếu số lượng cũng sai.`
           );
           if (force) {
             try {
-              await releaseInventoryReceiveMoney({
+              const released = await releaseInventoryReceiveMoney({
                 id: row.id,
                 fundSource: "shop",
                 role,
               });
               showToast(
-                "Đã xóa dòng tiền. Tồn không đổi — chỉnh ở Kiểm kho nếu cần.",
+                released?.costRestored
+                  ? "Đã trả tiền về quỹ và trả giá vốn. Tồn không đổi."
+                  : "Đã xóa dòng tiền, quỹ đã cộng lại. Tồn không đổi.",
                 "success"
               );
+              reloadLedger();
               return;
             } catch (releaseError) {
               console.error(releaseError);
@@ -704,6 +713,7 @@ function ExpensesContent() {
       } else {
         showToast("Đã xóa — quỹ đã cập nhật", "success");
       }
+      reloadLedger();
     } catch (error) {
       console.error(error);
       showToast(error?.message || "Xóa thất bại", "error");
