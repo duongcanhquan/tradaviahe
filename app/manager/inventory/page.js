@@ -940,18 +940,20 @@ function InventoryContent() {
       if (receiveVoidBlockedByStock(error)) {
         const force = window.confirm(
           `${error.message}\n\n` +
-            `Xóa chỉ dòng tiền ${formatCurrency(row.amount)}?\n` +
-            `Tồn và giá vốn giữ nguyên.`
+            `Xóa dòng tiền ${formatCurrency(row.amount)}, trả về quỹ, và trả giá vốn về trước phiếu?\n` +
+            `Tồn giữ nguyên — chỉnh ở Kiểm kho nếu số lượng cũng sai.`
         );
         if (force) {
           try {
-            await releaseInventoryReceiveMoney({
+            const released = await releaseInventoryReceiveMoney({
               id: row.id,
               fundSource: row.fundSource,
               role,
             });
             showToast(
-              "Đã xóa dòng tiền. Tồn không đổi — chỉnh ở Kiểm kho nếu cần.",
+              released?.costRestored
+                ? "Đã trả tiền về quỹ và trả giá vốn. Tồn không đổi."
+                : "Đã xóa dòng tiền, quỹ đã cộng lại. Tồn không đổi.",
               "success"
             );
             setHistoryTick((n) => n + 1);

@@ -1136,8 +1136,8 @@ function CapitalContent() {
         if (receiveVoidBlockedByStock(error)) {
           const force = window.confirm(
             `${error.message}\n\n` +
-              `Xóa chỉ dòng chi ${formatCurrency(row.amount)} và trả tiền về vốn?\n` +
-              `Tồn và giá vốn giữ nguyên.`
+              `Xóa dòng chi ${formatCurrency(row.amount)}, trả tiền về vốn, và trả giá vốn về trước phiếu?\n` +
+              `Tồn giữ nguyên — chỉnh ở Kiểm kho nếu số lượng cũng sai.`
           );
           if (force) {
             try {
@@ -1149,7 +1149,7 @@ function CapitalContent() {
               if (editingExpense?.id === row.id) setEditingExpense(null);
               noteCapitalChanged();
               showToast(
-                "Đã xóa dòng chi vốn. Tồn không đổi — chỉnh ở Kiểm kho nếu cần.",
+                "Đã trả tiền về vốn và trả giá vốn nếu có. Tồn không đổi.",
                 "success"
               );
               return;
