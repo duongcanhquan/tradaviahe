@@ -144,6 +144,7 @@ function ExpensesContent() {
   /** Ngày nghiệp vụ reactive — đổi sau nửa đêm không kẹt subscription cũ */
   const [businessDayKey, setBusinessDayKey] = useState(() => todayKey());
   const [txCapHit, setTxCapHit] = useState(false);
+  const [ledgerTick, setLedgerTick] = useState(0);
   const [page, setPage] = useState(1);
   const [mode, setMode] = useState(null); // null | fund_in | expense
 
@@ -292,7 +293,9 @@ function ExpensesContent() {
     return () => {
       cancelled = true;
     };
-  }, [ledgerOn, dateFrom, dateTo, presetId, showToast]);
+  }, [ledgerOn, dateFrom, dateTo, presetId, showToast, ledgerTick]);
+
+  const refreshLedger = () => setLedgerTick((n) => n + 1);
 
   useEffect(() => {
     const id = setInterval(() => {
@@ -478,6 +481,7 @@ function ExpensesContent() {
       });
       showToast("Đã cập nhật khoản quỹ", "success");
       closeEdit();
+      refreshLedger();
     } catch (error) {
       console.error(error);
       showToast(error?.message || "Sửa thất bại", "error");
@@ -572,6 +576,7 @@ function ExpensesContent() {
         showToast("Đã ghi chi từ két tiền mặt", "success");
       }
       closeForm();
+      refreshLedger();
     } catch (error) {
       console.error(error);
       showToast(error?.message || "Lưu thất bại", "error");
@@ -641,6 +646,7 @@ function ExpensesContent() {
           role,
         });
         showToast("Đã hủy phiếu nhập. Tồn, quỹ và giá vốn đã đảo.", "success");
+        refreshLedger();
       } catch (error) {
         console.error(error);
         if (receiveVoidBlockedByStock(error)) {
@@ -660,6 +666,7 @@ function ExpensesContent() {
                 "Đã xóa dòng tiền. Tồn không đổi — chỉnh ở Kiểm kho nếu cần.",
                 "success"
               );
+              refreshLedger();
               return;
             } catch (releaseError) {
               console.error(releaseError);
@@ -704,6 +711,7 @@ function ExpensesContent() {
       } else {
         showToast("Đã xóa — quỹ đã cập nhật", "success");
       }
+      refreshLedger();
     } catch (error) {
       console.error(error);
       showToast(error?.message || "Xóa thất bại", "error");
@@ -846,7 +854,7 @@ function ExpensesContent() {
                     {" · Tháng này: "}
                     <Money amount={periodTotals.balance} />
                     {lifetimeClose.sealed &&
-                    Number(lifetimeClose.scanVersion) >= 2
+                    Number(lifetimeClose.scanVersion) >= 3
                       ? " · Đã khóa đủ"
                       : ""}
                   </p>

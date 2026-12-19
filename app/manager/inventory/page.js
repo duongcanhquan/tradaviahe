@@ -233,6 +233,7 @@ function InventoryContent() {
   const [voidingId, setVoidingId] = useState(null);
   const [historyFrom, setHistoryFrom] = useState(() => todayInputValue());
   const [historyTo, setHistoryTo] = useState(() => todayInputValue());
+  const [historyTick, setHistoryTick] = useState(0);
 
   useEffect(() => {
     const unsub = subscribeProducts(
@@ -283,7 +284,7 @@ function InventoryContent() {
       unsubTx();
       unsubCap();
     };
-  }, [historyProduct?.id, historyFrom, historyTo]);
+  }, [historyProduct?.id, historyFrom, historyTo, historyTick]);
 
   const productReceiveHistory = useMemo(() => {
     if (!historyProduct?.id) return [];
@@ -933,6 +934,7 @@ function InventoryContent() {
         role,
       });
       showToast("Đã hủy phiếu. Tồn, quỹ và giá vốn đã đảo.", "success");
+      setHistoryTick((n) => n + 1);
     } catch (error) {
       console.error(error);
       if (receiveVoidBlockedByStock(error)) {
@@ -952,6 +954,7 @@ function InventoryContent() {
               "Đã xóa dòng tiền. Tồn không đổi — chỉnh ở Kiểm kho nếu cần.",
               "success"
             );
+            setHistoryTick((n) => n + 1);
             return;
           } catch (releaseError) {
             console.error(releaseError);
