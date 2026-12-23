@@ -508,8 +508,8 @@ function MonthlyContent() {
                 </div>
               </div>
               <p className="text-sm text-slate-500">
-                Lãi gộp = doanh thu − giá vốn. Cổ tức dưới đây vẫn theo Thu −
-                chi.
+                Lãi gộp = SL bán thực tế × giá bán mới nhất − giá vốn mới nhất.
+                Cổ tức dưới đây vẫn theo Thu − chi.
               </p>
             </div>
           </section>

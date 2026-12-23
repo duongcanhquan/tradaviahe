@@ -345,6 +345,15 @@ export default function EmployeeDesk() {
       if (amount <= 0) {
         throw new Error("Số tiền phải > 0");
       }
+      for (const line of saleItems) {
+        const unitCost = Number(line.unitCost) || 0;
+        const unitPrice = Number(line.unitPrice) || 0;
+        if (unitCost > 0 && unitPrice < unitCost) {
+          throw new Error(
+            `Giá bán “${line.name || "món"}” thấp hơn giá vốn — cấm bán dưới vốn`
+          );
+        }
+      }
       // Không chặn bán khi sổ tồn lệch — trừ kho mềm phía server (kẹp ≥ 0).
     } catch (error) {
       console.error(error);

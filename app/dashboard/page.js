@@ -35,7 +35,7 @@ import { deleteSaleTransaction } from "@/lib/sales";
 import { summarizeShopPnl } from "@/lib/pnl";
 import {
   productsByIdMap,
-  refreshProductsIfStale,
+  refreshProducts,
   subscribeProducts,
 } from "@/lib/products";
 import { isGoodsIncome, sumGoodsIncomeByMethod } from "@/lib/receipts";
@@ -127,15 +127,15 @@ function DashboardContent() {
   };
 
   useEffect(() => {
-    // Cần cả NL + món bán để tính COGS. Chỉ kéo lại nếu cache > 30 phút.
+    // Cần cả NL + món (kể cả món ngưng bán) để tính lãi theo giá hiện tại.
     const unsubProducts = subscribeProducts(
-      (list) => setProducts(list.filter((p) => p.active !== false)),
+      (list) => setProducts(list),
       (error) => {
         console.error(error);
         showToast(firestoreErrorMessage(error, "Không tải được giá vốn"), "error");
       }
     );
-    refreshProductsIfStale().catch((error) => {
+    refreshProducts().catch((error) => {
       console.error(error);
     });
     return () => unsubProducts();
@@ -462,11 +462,11 @@ function DashboardContent() {
 
       <section className="glass-panel mb-4 space-y-3 border-amber-200/70 p-3">
         <SectionHeader
-          title="Lãi theo giá vốn"
+          title="Lãi theo giá hiện tại"
           hint={
             selectedRange.shortLabel
-              ? `${selectedRange.shortLabel} · theo giá vốn hiện tại`
-              : "Theo giá vốn hiện tại trên sổ"
+              ? `${selectedRange.shortLabel} · SL bán thực tế × giá bán/vốn mới nhất`
+              : "SL bán thực tế × giá bán/vốn mới nhất trên sổ"
           }
         />
         <div className="grid grid-cols-2 gap-2">
@@ -488,7 +488,7 @@ function DashboardContent() {
         ) : null}
         {!loadingTx && periodPnl.cogsEstimated ? (
           <p className="rounded-2xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600 ring-1 ring-slate-100">
-            Một phần bill dùng giá vốn cũ (món đã xóa khỏi sổ).
+            Một phần bill dùng giá cũ trên phiếu (món đã xóa khỏi sổ).
           </p>
         ) : null}
       </section>
