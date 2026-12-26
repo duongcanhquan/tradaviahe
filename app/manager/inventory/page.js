@@ -79,6 +79,7 @@ import {
 } from "@/lib/products";
 import { isInventoryReceivable, productUsesRecipe } from "@/lib/recipe";
 import {
+  DEFAULT_PRODUCT_GROUPS,
   ensureDefaultProductGroups,
   subscribeProductGroups,
 } from "@/lib/productGroups";
@@ -147,6 +148,31 @@ function isRecipeFinished(product) {
   return productUsesRecipe(product);
 }
 
+function catalogChoices(groups) {
+  const list = groups?.length ? groups : DEFAULT_PRODUCT_GROUPS;
+  return [
+    {
+      key: "ingredient",
+      label: "Nguyên liệu",
+      kind: PRODUCT_KIND.INGREDIENT,
+      groupId: "",
+    },
+    ...list.map((g) => ({
+      key: g.id,
+      label: g.name,
+      kind: PRODUCT_KIND.FINISHED,
+      groupId: g.id,
+    })),
+  ];
+}
+
+function choiceIsActive(choice, kind, groupId) {
+  if (choice.kind === PRODUCT_KIND.INGREDIENT) {
+    return kind === PRODUCT_KIND.INGREDIENT;
+  }
+  return kind === PRODUCT_KIND.FINISHED && groupId === choice.groupId;
+}
+
 function stockLine(product) {
   const qty = Number(product.inStock) || 0;
   const base = product.packaging?.baseUnit || product.unit || "đv";
@@ -166,12 +192,17 @@ function formatReceiveHistoryTime(row) {
   return row?.businessDate || "—";
 }
 
-const emptyForm = (kind = PRODUCT_KIND.INGREDIENT) => {
+const emptyForm = (kind = "") => {
   const isFin = kind === PRODUCT_KIND.FINISHED;
+  const isIng = kind === PRODUCT_KIND.INGREDIENT;
   const unit = isFin ? "chai" : "g";
   const hint = defaultIngredientPackHint(unit);
   return {
-    kind: isFin ? PRODUCT_KIND.FINISHED : PRODUCT_KIND.INGREDIENT,
+    kind: isFin
+      ? PRODUCT_KIND.FINISHED
+      : isIng
+        ? PRODUCT_KIND.INGREDIENT
+        : "",
     name: "",
     unit,
     inStock: "",
@@ -214,9 +245,11 @@ function InventoryContent() {
   const [editing, setEditing] = useState(null);
   const [editForm, setEditForm] = useState({
     name: "",
+    kind: PRODUCT_KIND.INGREDIENT,
     unit: "g",
     cost: "",
     price: "",
+    groupId: "",
     inStock: "",
     packEnabled: false,
     packLabel: "thùng",
@@ -383,6 +416,13 @@ function InventoryContent() {
 
   const handleAdd = async (e) => {
     e.preventDefault();
+    if (
+      form.kind !== PRODUCT_KIND.INGREDIENT &&
+      form.kind !== PRODUCT_KIND.FINISHED
+    ) {
+      showToast("Chọn loại: nguyên liệu, đồ ăn, nước uống hoặc đồ dùng", "error");
+      return;
+    }
     if (!form.name.trim()) {
       showToast("Nhập tên hàng", "error");
       return;
@@ -410,7 +450,7 @@ function InventoryContent() {
     }
     const isFin = form.kind === PRODUCT_KIND.FINISHED;
     if (isFin && !String(form.groupId || "").trim()) {
-      showToast("Chọn nhóm: đồ ăn, nước uống, đồ dùng hoặc dịch vụ", "error");
+      showToast("Chọn loại: nguyên liệu, đồ ăn, nước uống hoặc đồ dùng", "error");
       return;
     }
     const sellPrice = isFin ? parseUnitCostInput(form.price) : 0;
@@ -544,6 +584,10 @@ function InventoryContent() {
     const pack = largestPackUnit(product);
     setEditForm({
       name: product.name || "",
+      kind:
+        product.kind === PRODUCT_KIND.FINISHED
+          ? PRODUCT_KIND.FINISHED
+          : PRODUCT_KIND.INGREDIENT,
       unit: product.unit || "g",
       cost:
         product.cost != null && product.cost !== ""
@@ -571,9 +615,9 @@ function InventoryContent() {
       showToast("Nhập tên hàng", "error");
       return;
     }
-    const isFin = editing.kind === PRODUCT_KIND.FINISHED;
+    const isFin = editForm.kind === PRODUCT_KIND.FINISHED;
     if (isFin && !String(editForm.groupId || "").trim()) {
-      showToast("Chọn nhóm: đồ ăn, nước uống, đồ dùng hoặc dịch vụ", "error");
+      showToast("Chọn loại: nguyên liệu, đồ ăn, nước uống hoặc đồ dùng", "error");
       return;
     }
     const sellPrice = parseUnitCostInput(editForm.price);
@@ -1256,13 +1300,7 @@ function InventoryContent() {
           type="button"
           onClick={() => {
             setShowAdd(true);
-            setForm(
-              emptyForm(
-                filter === "finished"
-                  ? PRODUCT_KIND.FINISHED
-                  : PRODUCT_KIND.INGREDIENT
-              )
-            );
+            setForm(emptyForm());
           }}
           className="touch-btn mb-3 h-12 w-full gap-2 bg-white text-sm font-bold text-slate-700 ring-1 ring-slate-200"
         >
@@ -1274,12 +1312,8 @@ function InventoryContent() {
       <BottomSheet
         open={showAdd}
         onClose={() => setShowAdd(false)}
-        title={
-          form.kind === PRODUCT_KIND.FINISHED
-            ? "Thêm thành phẩm nhập"
-            : "Thêm nguyên liệu kho"
-        }
-        subtitle="Chỉ tạo khi chưa có trong danh mục"
+        title="Thêm hàng kho"
+        subtitle="Chọn loại: nguyên liệu, đồ ăn, nước uống…"
         labelledBy="inventory-add-sheet"
         footer={
           <button
@@ -1299,34 +1333,40 @@ function InventoryContent() {
                 ? "Lưu + nhập hàng + trừ quỹ"
                 : form.kind === PRODUCT_KIND.FINISHED
                   ? "Lưu thành phẩm (tồn 0)"
-                  : "Lưu nguyên liệu (tồn 0)"}
+                  : form.kind === PRODUCT_KIND.INGREDIENT
+                    ? "Lưu nguyên liệu (tồn 0)"
+                    : "Lưu"}
           </button>
         }
       >
           <form id="inventory-add-form" onSubmit={handleAdd} className="space-y-3">
-            <ChipRow>
-              {[
-                { id: PRODUCT_KIND.INGREDIENT, label: "Nguyên liệu" },
-                { id: PRODUCT_KIND.FINISHED, label: "Hàng bán nguyên" },
-              ].map((k) => (
-                <FilterChip
-                  key={k.id}
-                  active={form.kind === k.id}
-                  onClick={() => {
-                    const next = emptyForm(k.id);
-                    setForm((f) => ({
-                      ...next,
-                      name: f.name,
-                      inStock: f.inStock,
-                      cost: f.cost,
-                      price: f.price,
-                    }));
-                  }}
-                >
-                  {k.label}
-                </FilterChip>
-              ))}
-            </ChipRow>
+            <div className="space-y-2">
+              <FieldLabel>Loại hàng</FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                {catalogChoices(groups).map((choice) => (
+                  <FilterChip
+                    key={choice.key}
+                    active={choiceIsActive(choice, form.kind, form.groupId)}
+                    onClick={() => {
+                      const next = emptyForm(choice.kind);
+                      setForm((f) => ({
+                        ...next,
+                        name: f.name,
+                        inStock: f.inStock,
+                        cost: f.cost,
+                        price: f.price,
+                        receiveQty: f.receiveQty,
+                        fundSource: f.fundSource,
+                        payMethod: f.payMethod,
+                        groupId: choice.groupId,
+                      }));
+                    }}
+                  >
+                    {choice.label}
+                  </FilterChip>
+                ))}
+              </div>
+            </div>
             <label className="block">
               <FieldLabel>Tên</FieldLabel>
               <input
@@ -1542,27 +1582,6 @@ function InventoryContent() {
 
             {form.kind === PRODUCT_KIND.FINISHED ? (
               <label className="block">
-                <FieldLabel>Nhóm trên POS</FieldLabel>
-                <select
-                  className="field-input"
-                  value={form.groupId || ""}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, groupId: e.target.value }))
-                  }
-                  required
-                >
-                  <option value="">Chọn đồ ăn, nước uống, đồ dùng…</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-
-            {form.kind === PRODUCT_KIND.FINISHED ? (
-              <label className="block">
                 <FieldLabel>Giá bán / {form.unit || "chai"} (POS)</FieldLabel>
                 <input
                   type="number"
@@ -1608,6 +1627,30 @@ function InventoryContent() {
         }
       >
           <form id="inventory-edit-form" onSubmit={handleSaveEdit} className="space-y-3">
+            <div className="space-y-2">
+              <FieldLabel>Loại hàng</FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                {catalogChoices(groups).map((choice) => (
+                  <FilterChip
+                    key={choice.key}
+                    active={choiceIsActive(
+                      choice,
+                      editForm.kind,
+                      editForm.groupId
+                    )}
+                    onClick={() =>
+                      setEditForm((f) => ({
+                        ...f,
+                        kind: choice.kind,
+                        groupId: choice.groupId,
+                      }))
+                    }
+                  >
+                    {choice.label}
+                  </FilterChip>
+                ))}
+              </div>
+            </div>
             <label className="block">
               <FieldLabel>Tên</FieldLabel>
               <input
@@ -1666,7 +1709,7 @@ function InventoryContent() {
                 }}
               />
               <span className="text-sm font-semibold text-slate-800">
-                {editing?.kind === PRODUCT_KIND.FINISHED
+                {editForm.kind === PRODUCT_KIND.FINISHED
                   ? "Nhập theo thùng"
                   : "Nhập theo kiện"}
               </span>
@@ -1727,27 +1770,7 @@ function InventoryContent() {
                 </p>
               ) : null}
             </label>
-            {editing?.kind === PRODUCT_KIND.FINISHED ? (
-              <label className="block">
-                <FieldLabel>Nhóm trên POS</FieldLabel>
-                <select
-                  className="field-input"
-                  value={editForm.groupId || ""}
-                  onChange={(e) =>
-                    setEditForm((f) => ({ ...f, groupId: e.target.value }))
-                  }
-                  required
-                >
-                  <option value="">Chọn đồ ăn, nước uống, đồ dùng…</option>
-                  {groups.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
-            {editing?.kind === PRODUCT_KIND.FINISHED ? (
+            {editForm.kind === PRODUCT_KIND.FINISHED ? (
               <label className="block">
                 <FieldLabel>
                   Giá bán / {editForm.unit || "chai"} (POS)
@@ -2019,13 +2042,7 @@ function InventoryContent() {
                   type="button"
                   onClick={() => {
                     setShowAdd(true);
-                    setForm(
-                      emptyForm(
-                        filter === "finished"
-                          ? PRODUCT_KIND.FINISHED
-                          : PRODUCT_KIND.INGREDIENT
-                      )
-                    );
+                    setForm(emptyForm());
                   }}
                   className="touch-btn h-12 w-full gap-2 bg-brand-700 text-white"
                 >

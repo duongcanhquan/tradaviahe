@@ -92,6 +92,7 @@ export default function EmployeeDesk() {
         const active = rows.filter((g) => g.active !== false);
         setGroups(active.length ? active : DEFAULT_PRODUCT_GROUPS);
         setActiveGroupId((prev) => {
+          if (prev === "__ungrouped") return prev;
           if (active.some((g) => g.id === prev)) return prev;
           return active[0]?.id || DEFAULT_PRODUCT_GROUPS[0].id;
         });
@@ -186,20 +187,16 @@ export default function EmployeeDesk() {
     [catalog]
   );
 
+  const UNGROUPED_ID = "__ungrouped";
+
   const visibleProducts = useMemo(() => {
-    let rows;
-    const inGroup = products.filter((p) => p.groupId === activeGroupId);
-    if (activeGroupId === groups[0]?.id) {
-      const ungrouped = products.filter(
-        (p) => !p.groupId || !knownGroupIds.has(p.groupId)
-      );
-      const seen = new Set(inGroup.map((p) => p.id));
-      rows = [...inGroup, ...ungrouped.filter((p) => !seen.has(p.id))];
-    } else {
-      rows = inGroup;
-    }
+    const rows =
+      activeGroupId === UNGROUPED_ID
+        ? products.filter(isUngroupedProduct)
+        : products.filter((p) => p.groupId === activeGroupId);
     return [...rows].sort(comparePosOrder);
-  }, [products, activeGroupId, groups, knownGroupIds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isUngroupedProduct uses knownGroupIds
+  }, [products, activeGroupId, knownGroupIds]);
 
   const resolveCartUnitId = (product, line) => {
     if (!product) return "base";
@@ -260,13 +257,10 @@ export default function EmployeeDesk() {
   const total = cartItems.reduce((sum, item) => sum + item.lineRevenue, 0);
   const totalQty = cartItems.reduce((sum, item) => sum + item.qty, 0);
 
-  const countInGroup = (groupId) => {
-    const n = products.filter((p) => p.groupId === groupId).length;
-    if (groupId === groups[0]?.id) {
-      return n + products.filter(isUngroupedProduct).length;
-    }
-    return n;
-  };
+  const countInGroup = (groupId) =>
+    products.filter((p) => p.groupId === groupId).length;
+
+  const ungroupedCount = products.filter(isUngroupedProduct).length;
 
   const bumpFlash = (id) => {
     setFlashId(id);
@@ -460,6 +454,25 @@ export default function EmployeeDesk() {
               </FilterChip>
             );
           })}
+          {ungroupedCount > 0 ? (
+            <FilterChip
+              active={activeGroupId === UNGROUPED_ID}
+              onClick={() => setActiveGroupId(UNGROUPED_ID)}
+              className="gap-1.5"
+            >
+              <span className="truncate">Chưa nhóm</span>
+              <span
+                className={cn(
+                  "tabular-nums text-xs",
+                  activeGroupId === UNGROUPED_ID
+                    ? "text-white/80"
+                    : "text-slate-500"
+                )}
+              >
+                {ungroupedCount}
+              </span>
+            </FilterChip>
+          ) : null}
         </ChipRow>
       </div>
       <div className="flex shrink-0 gap-1.5">

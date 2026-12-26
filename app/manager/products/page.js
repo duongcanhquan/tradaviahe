@@ -27,6 +27,7 @@ import {
 import {
   createProductGroup,
   deleteProductGroup,
+  DEFAULT_PRODUCT_GROUPS,
   ensureDefaultProductGroups,
   groupsByIdMap,
   subscribeProductGroups,
@@ -654,7 +655,7 @@ function ProductsContent() {
         form.costMode !== COST_MODE.RECIPE;
 
       if (form.kind === PRODUCT_KIND.FINISHED && !String(form.groupId || "").trim()) {
-        showToast("Chọn nhóm: đồ ăn, nước uống, đồ dùng hoặc dịch vụ", "error");
+        showToast("Chọn loại: nguyên liệu, đồ ăn, nước uống hoặc đồ dùng", "error");
         setSaving(false);
         return;
       }
@@ -1376,48 +1377,79 @@ function ProductsContent() {
         }
       >
           <form id="products-form" onSubmit={handleSave} className="space-y-3">
-            <ChipRow>
-              {[
-                { id: PRODUCT_KIND.INGREDIENT, label: "Nguyên liệu kho" },
-                { id: PRODUCT_KIND.FINISHED, label: "Món bán POS" },
-              ].map((k) => (
-                <FilterChip
-                  key={k.id}
-                  active={form.kind === k.id}
-                  onClick={() =>
-                    setForm((f) => {
-                      if (f.kind === k.id) return f;
-                      if (k.id === PRODUCT_KIND.INGREDIENT) {
-                        return {
-                          ...f,
-                          kind: PRODUCT_KIND.INGREDIENT,
-                          costMode: COST_MODE.MANUAL,
-                          price: "",
-                          groupId: "",
-                          recipe: [],
-                          active: true,
-                          packaging: {
-                            enabled: Boolean(f.packaging?.enabled),
-                            baseUnit: f.unit || "g",
-                          },
-                        };
-                      }
-                      return {
-                        ...f,
-                        kind: PRODUCT_KIND.FINISHED,
-                        costMode: COST_MODE.RECIPE,
-                        groupId: f.groupId || "",
-                        packaging: { enabled: false, baseUnit: f.unit || "ly" },
-                        units: [],
-                        active: true,
-                      };
+            <div className="space-y-2">
+              <FieldLabel>Loại hàng</FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  {
+                    key: "ingredient",
+                    label: "Nguyên liệu",
+                    kind: PRODUCT_KIND.INGREDIENT,
+                    groupId: "",
+                  },
+                  ...(groups.length ? groups : DEFAULT_PRODUCT_GROUPS).map(
+                    (g) => ({
+                      key: g.id,
+                      label: g.name,
+                      kind: PRODUCT_KIND.FINISHED,
+                      groupId: g.id,
                     })
-                  }
-                >
-                  {k.label}
-                </FilterChip>
-              ))}
-            </ChipRow>
+                  ),
+                ].map((choice) => {
+                  const active =
+                    choice.kind === PRODUCT_KIND.INGREDIENT
+                      ? form.kind === PRODUCT_KIND.INGREDIENT
+                      : form.kind === PRODUCT_KIND.FINISHED &&
+                        form.groupId === choice.groupId;
+                  return (
+                    <FilterChip
+                      key={choice.key}
+                      active={active}
+                      onClick={() =>
+                        setForm((f) => {
+                          if (choice.kind === PRODUCT_KIND.INGREDIENT) {
+                            return {
+                              ...f,
+                              kind: PRODUCT_KIND.INGREDIENT,
+                              costMode: COST_MODE.MANUAL,
+                              price: "",
+                              groupId: "",
+                              recipe: [],
+                              active: true,
+                              packaging: {
+                                enabled: Boolean(f.packaging?.enabled),
+                                baseUnit: f.unit || "g",
+                              },
+                            };
+                          }
+                          if (f.kind === PRODUCT_KIND.FINISHED) {
+                            return {
+                              ...f,
+                              groupId: choice.groupId,
+                              active: true,
+                            };
+                          }
+                          return {
+                            ...f,
+                            kind: PRODUCT_KIND.FINISHED,
+                            costMode: COST_MODE.RECIPE,
+                            groupId: choice.groupId,
+                            packaging: {
+                              enabled: false,
+                              baseUnit: f.unit || "ly",
+                            },
+                            units: [],
+                            active: true,
+                          };
+                        })
+                      }
+                    >
+                      {choice.label}
+                    </FilterChip>
+                  );
+                })}
+              </div>
+            </div>
             {editingId &&
             byId[editingId]?.kind !== form.kind ? (
               <p className="alert-soft">
@@ -1535,23 +1567,6 @@ function ProductsContent() {
 
             {form.kind === PRODUCT_KIND.FINISHED ? (
               <>
-                <label className="block">
-                  <FieldLabel>Nhóm sản phẩm (POS)</FieldLabel>
-                  <select
-                    className="field-input"
-                    value={form.groupId || ""}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, groupId: e.target.value }))
-                    }
-                  >
-                    <option value="">Chọn đồ ăn, nước uống, đồ dùng…</option>
-                    {groups.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
                 <label className="flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-3">
                   <input
                     type="checkbox"
