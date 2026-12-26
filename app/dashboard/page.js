@@ -127,7 +127,7 @@ function DashboardContent() {
   };
 
   useEffect(() => {
-    // Cần cả NL + món (kể cả món ngưng bán) để tính lãi theo giá hiện tại.
+    // Cần cả NL + món (kể cả món ngưng bán) để bù giá vốn cho bill cũ thiếu snapshot.
     const unsubProducts = subscribeProducts(
       (list) => setProducts(list),
       (error) => {
@@ -462,11 +462,11 @@ function DashboardContent() {
 
       <section className="glass-panel mb-4 space-y-3 border-amber-200/70 p-3">
         <SectionHeader
-          title="Lãi theo giá hiện tại"
+          title="Lãi theo giá lúc bán"
           hint={
             selectedRange.shortLabel
-              ? `${selectedRange.shortLabel} · SL bán thực tế × giá bán/vốn mới nhất`
-              : "SL bán thực tế × giá bán/vốn mới nhất trên sổ"
+              ? `${selectedRange.shortLabel} · giá bán và giá vốn đã lưu trên từng bill`
+              : "Giá bán và giá vốn đã lưu trên từng bill"
           }
         />
         <div className="grid grid-cols-2 gap-2">
@@ -488,7 +488,7 @@ function DashboardContent() {
         ) : null}
         {!loadingTx && periodPnl.cogsEstimated ? (
           <p className="rounded-2xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600 ring-1 ring-slate-100">
-            Một phần bill dùng giá cũ trên phiếu (món đã xóa khỏi sổ).
+            Một phần bill cũ thiếu giá lúc bán nên tạm lấy giá trên sổ.
           </p>
         ) : null}
       </section>
