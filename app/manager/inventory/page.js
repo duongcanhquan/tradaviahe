@@ -79,6 +79,10 @@ import {
 } from "@/lib/products";
 import { isInventoryReceivable, productUsesRecipe } from "@/lib/recipe";
 import {
+  ensureDefaultProductGroups,
+  subscribeProductGroups,
+} from "@/lib/productGroups";
+import {
   downloadInventoryCsv,
   openInventoryPdf,
 } from "@/lib/inventoryExport";
@@ -173,7 +177,7 @@ const emptyForm = (kind = PRODUCT_KIND.INGREDIENT) => {
     inStock: "",
     cost: "",
     price: "",
-    groupId: isFin ? "drinks" : "",
+    groupId: "",
     packEnabled: false,
     packLabel: hint.packLabel,
     packFactor: hint.packFactor,
@@ -197,6 +201,7 @@ function InventoryContent() {
     canEditStockQty,
   } = useAuth();
   const [products, setProducts] = useState([]);
+  const [groups, setGroups] = useState([]);
   const [filter, setFilter] = useState("ingredient"); // all | ingredient | finished
   const [nameQuery, setNameQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -250,6 +255,15 @@ function InventoryContent() {
     );
     return () => unsub();
   }, [showToast]);
+
+  useEffect(() => {
+    ensureDefaultProductGroups().catch(() => {});
+    const unsub = subscribeProductGroups(
+      (list) => setGroups(list.filter((g) => g.active !== false)),
+      () => setGroups([])
+    );
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     const productId = historyProduct?.id;
@@ -395,6 +409,10 @@ function InventoryContent() {
       return;
     }
     const isFin = form.kind === PRODUCT_KIND.FINISHED;
+    if (isFin && !String(form.groupId || "").trim()) {
+      showToast("Chọn nhóm: đồ ăn, nước uống, đồ dùng hoặc dịch vụ", "error");
+      return;
+    }
     const sellPrice = isFin ? parseUnitCostInput(form.price) : 0;
     if (isFin && sellPrice <= 0) {
       showToast("Thành phẩm cần giá bán (POS)", "error");
@@ -446,7 +464,7 @@ function InventoryContent() {
         cost: baseCost,
         costMode: COST_MODE.MANUAL,
         price: sellPrice,
-        groupId: isFin ? form.groupId || "drinks" : null,
+        groupId: isFin ? form.groupId : null,
         recipe: [],
         active: true,
         ...pack,
@@ -537,6 +555,7 @@ function InventoryContent() {
         product.price != null && product.price !== ""
           ? String(product.price)
           : "",
+      groupId: product.groupId || "",
       packEnabled: Boolean(pack),
       packLabel: pack?.label || defaultIngredientPackHint(product.unit).packLabel,
       packFactor: pack
@@ -553,6 +572,10 @@ function InventoryContent() {
       return;
     }
     const isFin = editing.kind === PRODUCT_KIND.FINISHED;
+    if (isFin && !String(editForm.groupId || "").trim()) {
+      showToast("Chọn nhóm: đồ ăn, nước uống, đồ dùng hoặc dịch vụ", "error");
+      return;
+    }
     const sellPrice = parseUnitCostInput(editForm.price);
     if (isFin && sellPrice <= 0) {
       showToast("Thành phẩm cần giá bán (POS)", "error");
@@ -624,7 +647,7 @@ function InventoryContent() {
         cost: baseCost,
         costMode: COST_MODE.MANUAL,
         price: sellPrice,
-        groupId: isFin ? editing.groupId || "drinks" : null,
+        groupId: isFin ? editForm.groupId : null,
         recipe: [],
         active: editing.active !== false,
         packaging,
@@ -1519,6 +1542,27 @@ function InventoryContent() {
 
             {form.kind === PRODUCT_KIND.FINISHED ? (
               <label className="block">
+                <FieldLabel>Nhóm trên POS</FieldLabel>
+                <select
+                  className="field-input"
+                  value={form.groupId || ""}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, groupId: e.target.value }))
+                  }
+                  required
+                >
+                  <option value="">Chọn đồ ăn, nước uống, đồ dùng…</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+
+            {form.kind === PRODUCT_KIND.FINISHED ? (
+              <label className="block">
                 <FieldLabel>Giá bán / {form.unit || "chai"} (POS)</FieldLabel>
                 <input
                   type="number"
@@ -1683,6 +1727,26 @@ function InventoryContent() {
                 </p>
               ) : null}
             </label>
+            {editing?.kind === PRODUCT_KIND.FINISHED ? (
+              <label className="block">
+                <FieldLabel>Nhóm trên POS</FieldLabel>
+                <select
+                  className="field-input"
+                  value={editForm.groupId || ""}
+                  onChange={(e) =>
+                    setEditForm((f) => ({ ...f, groupId: e.target.value }))
+                  }
+                  required
+                >
+                  <option value="">Chọn đồ ăn, nước uống, đồ dùng…</option>
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             {editing?.kind === PRODUCT_KIND.FINISHED ? (
               <label className="block">
                 <FieldLabel>

@@ -127,7 +127,7 @@ const emptyForm = {
   cost: "",
   costMode: COST_MODE.RECIPE,
   estimatedServings: 100,
-  groupId: "drinks",
+  groupId: "",
   inStock: "0",
   active: true,
   packaging: {
@@ -275,7 +275,7 @@ function ProductsContent() {
       unit: kind === PRODUCT_KIND.INGREDIENT ? "g" : "ly",
       // Thành phẩm mặc định công thức để cost = tổng NL mỗi suất
       costMode: isFinished ? COST_MODE.RECIPE : COST_MODE.MANUAL,
-      groupId: groups[0]?.id || "drinks",
+      groupId: "",
       packaging: {
         enabled: false,
         baseUnit: kind === PRODUCT_KIND.INGREDIENT ? "g" : "ly",
@@ -652,6 +652,12 @@ function ProductsContent() {
       const boughtFinished =
         form.kind === PRODUCT_KIND.FINISHED &&
         form.costMode !== COST_MODE.RECIPE;
+
+      if (form.kind === PRODUCT_KIND.FINISHED && !String(form.groupId || "").trim()) {
+        showToast("Chọn nhóm: đồ ăn, nước uống, đồ dùng hoặc dịch vụ", "error");
+        setSaving(false);
+        return;
+      }
 
       if (form.kind === PRODUCT_KIND.FINISHED && !boughtFinished) {
         const lines = form.recipe.filter(
@@ -1400,7 +1406,7 @@ function ProductsContent() {
                         ...f,
                         kind: PRODUCT_KIND.FINISHED,
                         costMode: COST_MODE.RECIPE,
-                        groupId: f.groupId || groups[0]?.id || "",
+                        groupId: f.groupId || "",
                         packaging: { enabled: false, baseUnit: f.unit || "ly" },
                         units: [],
                         active: true,
@@ -1538,7 +1544,7 @@ function ProductsContent() {
                       setForm((f) => ({ ...f, groupId: e.target.value }))
                     }
                   >
-                    <option value="">Chưa nhóm</option>
+                    <option value="">Chọn đồ ăn, nước uống, đồ dùng…</option>
                     {groups.map((g) => (
                       <option key={g.id} value={g.id}>
                         {g.name}
