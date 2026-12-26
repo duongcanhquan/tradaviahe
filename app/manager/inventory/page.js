@@ -59,6 +59,7 @@ import {
   receiveUnitChoices,
   receiveUnitNeedsPackFactor,
   withReceivePack,
+  applyCatalogPricesToUnits,
 } from "@/lib/packaging";
 import {
   COST_MODE,
@@ -146,8 +147,8 @@ function stockLine(product) {
   const qty = Number(product.inStock) || 0;
   const base = product.packaging?.baseUnit || product.unit || "đv";
   const pack = largestPackUnit(product);
-  if (!pack) return `${qty} ${base}`;
-  return `${qty} ${base} ≈ ${formatUnitCount(qty / pack.factor)} ${pack.label}`;
+  if (!pack) return `${formatUnitCount(qty)} ${base}`;
+  return `${formatUnitCount(qty)} ${base} ≈ ${formatUnitCount(qty / pack.factor)} ${pack.label}`;
 }
 
 function formatReceiveHistoryTime(row) {
@@ -596,7 +597,11 @@ function InventoryContent() {
                 editing.packaging?.baseUnit || editForm.unit || "gói"
               ).trim() || "gói",
           };
-          units = editing.units;
+          units = applyCatalogPricesToUnits(editing.units, {
+            cost: baseCost,
+            price: sellPrice,
+            previousPrice: Number(editing.price) || 0,
+          });
         } else {
           const pack = resolvePackPayload({
             packEnabled: true,
@@ -809,17 +814,17 @@ function InventoryContent() {
         const payload = {
           updatedAt: serverTimestamp(),
         };
-        const baseCost = nextCost;
+        const unitFactor = Math.max(1, Number(selectedUnit?.factor) || 1);
+        const baseCost = Math.round(nextCost / unitFactor);
         payload.cost = baseCost;
         payload.costMode = COST_MODE.MANUAL;
         const norm = normalizeProductUnits(product);
         if (norm.enabled && norm.units.length) {
-          payload.units = norm.units.map((u) => ({
-            ...u,
-            sellCost: Math.round(
-              baseCost * Math.max(1, Number(u.factor) || 1)
-            ),
-          }));
+          payload.units = applyCatalogPricesToUnits(norm.units, {
+            cost: baseCost,
+            price: Number(product.price) || 0,
+            previousPrice: Number(product.price) || 0,
+          });
           payload.packaging = {
             enabled: true,
             baseUnit: norm.baseUnit,
@@ -827,6 +832,19 @@ function InventoryContent() {
           payload.unit = norm.baseUnit;
         }
         await updateDoc(doc(db, "products", product.id), payload);
+        patchCachedProducts({
+          [product.id]: {
+            cost: baseCost,
+            costMode: COST_MODE.MANUAL,
+            ...(payload.units
+              ? {
+                  units: payload.units,
+                  packaging: payload.packaging,
+                  unit: payload.unit,
+                }
+              : {}),
+          },
+        });
         await recomputeRecipeCosts(products);
         showToast(
           hasCost
@@ -1133,7 +1151,7 @@ function InventoryContent() {
           />
           <MetricTile
             label="Tổng SL tồn"
-            value={loading ? "—" : inventorySummary.totalQty}
+            value={loading ? "—" : formatUnitCount(inventorySummary.totalQty)}
           />
           <MetricTile
             label="Sắp hết ≤5"
@@ -1160,7 +1178,7 @@ function InventoryContent() {
               Nguyên liệu
             </p>
             <p className="mt-1 text-sm font-bold text-slate-900">
-              SL {loading ? "—" : inventorySummary.ingredientQty}
+              SL {loading ? "—" : formatUnitCount(inventorySummary.ingredientQty)}
             </p>
             <p className="money mt-0.5 text-xs font-bold text-slate-700">
               {loading ? (
@@ -1175,7 +1193,7 @@ function InventoryContent() {
               Thành phẩm
             </p>
             <p className="mt-1 text-sm font-bold text-slate-900">
-              SL {loading ? "—" : inventorySummary.finishedQty}
+              SL {loading ? "—" : formatUnitCount(inventorySummary.finishedQty)}
             </p>
             <p className="money mt-0.5 text-xs font-bold text-slate-700">
               Nhập{" "}
@@ -1200,7 +1218,7 @@ function InventoryContent() {
               {allInventorySummary.skuCount} món
             </span>
             {" · "}
-            SL {allInventorySummary.totalQty}
+            SL {formatUnitCount(allInventorySummary.totalQty)}
             {" · "}
             <span className="money font-semibold text-brand-800">
               <Money amount={allInventorySummary.costValue} />
