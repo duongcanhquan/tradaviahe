@@ -286,11 +286,11 @@ function StockOutContent() {
       subtitle="Tìm món → số lượng → lý do"
     >
       <Link
-        href="/manager/inventory"
+        href="/manager/expenses"
         className="mb-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-brand-800"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden />
-        Về Kho
+        Về Quỹ quán
       </Link>
 
       <section className="card-panel mb-4 space-y-4">

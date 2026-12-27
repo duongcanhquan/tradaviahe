@@ -15,6 +15,7 @@ export default function AppShell({
   dense = false,
   employeeMode = false,
   headerExtra = null,
+  headerActions = null,
 }) {
   const { profile, canOperateShop, isEmployee } = useAuth();
   const simple = employeeMode || isEmployee;
@@ -56,6 +57,7 @@ export default function AppShell({
               ) : null}
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              {headerActions}
               {!simple ? (
                 <div className="hidden max-w-[7.5rem] flex-col items-end sm:flex">
                   <span className="truncate text-xs font-bold text-slate-800">

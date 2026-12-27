@@ -7,23 +7,23 @@ import {
   ArrowUp,
   ArrowUpDown,
   Banknote,
+  CupSoda,
+  LayoutGrid,
   Loader2,
   Minus,
-  PackageMinus,
+  Package,
   Plus,
   QrCode,
   RefreshCw,
   Smartphone,
+  Sparkles,
+  Tag,
   Trash2,
+  UtensilsCrossed,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { Money } from "@/components/StatusBadges";
-import {
-  BottomSheet,
-  EmptyState,
-  FilterChip,
-  ChipRow,
-} from "@/components/ui/MobileUI";
+import { BottomSheet, EmptyState } from "@/components/ui/MobileUI";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/Toast";
 import { formatActorLabel } from "@/lib/audit";
@@ -68,6 +68,18 @@ function getDefaultCartUnitId(product) {
   return defaultSellUnit(product)?.id || "base";
 }
 
+const GROUP_ICONS = {
+  drinks: CupSoda,
+  food: UtensilsCrossed,
+  goods: Package,
+  service: Sparkles,
+  __ungrouped: LayoutGrid,
+};
+
+function groupIcon(groupId) {
+  return GROUP_ICONS[groupId] || Tag;
+}
+
 export default function EmployeeDesk() {
   const {
     user,
@@ -75,7 +87,6 @@ export default function EmployeeDesk() {
     role,
     canDeleteSales,
     canManageProducts,
-    canStocktake,
   } = useAuth();
   const { showToast } = useToast();
   const [catalog, setCatalog] = useState([]);
@@ -437,95 +448,96 @@ export default function EmployeeDesk() {
 
   const displayName = profile?.name || profile?.username || "Nhân viên";
 
+  const groupTabs = [
+    ...groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      count: countInGroup(g.id),
+    })),
+    ...(ungroupedCount > 0
+      ? [{ id: UNGROUPED_ID, name: "Chưa nhóm", count: ungroupedCount }]
+      : []),
+  ];
+
   const groupHeader = (
-    <div className="flex items-start gap-2">
-      <div className="min-w-0 flex-1">
-        <ChipRow>
-          {groups.map((g) => {
-            const active = activeGroupId === g.id;
-            return (
-              <FilterChip
-                key={g.id}
-                active={active}
-                onClick={() => setActiveGroupId(g.id)}
-                className="gap-1.5"
-              >
-                <span className="truncate">{g.name}</span>
-                <span
-                  className={cn(
-                    "tabular-nums text-xs",
-                    active ? "text-white/80" : "text-slate-500"
-                  )}
-                >
-                  {countInGroup(g.id)}
-                </span>
-              </FilterChip>
-            );
-          })}
-          {ungroupedCount > 0 ? (
-            <FilterChip
-              active={activeGroupId === UNGROUPED_ID}
-              onClick={() => setActiveGroupId(UNGROUPED_ID)}
-              className="gap-1.5"
-            >
-              <span className="truncate">Chưa nhóm</span>
-              <span
-                className={cn(
-                  "tabular-nums text-xs",
-                  activeGroupId === UNGROUPED_ID
-                    ? "text-white/80"
-                    : "text-slate-500"
-                )}
-              >
-                {ungroupedCount}
-              </span>
-            </FilterChip>
-          ) : null}
-        </ChipRow>
-      </div>
-      <div className="flex shrink-0 gap-1.5">
-        {canStocktake ? (
-          <Link
-            href="/manager/stock-out"
-            aria-label="Khai báo hao hụt"
-            title="Khai báo hao hụt: nhân viên sử dụng, ngoại giao, hủy/hỏng/hết hạn"
-            className="touch-btn h-11 gap-1 whitespace-nowrap bg-rose-50 px-2.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200"
-          >
-            <PackageMinus className="h-4 w-4 shrink-0" aria-hidden />
-            Khai báo hao hụt
-          </Link>
-        ) : null}
-        <button
-          type="button"
-          aria-label="Cập nhật tồn"
-          title="Cập nhật tồn"
-          onClick={() => {
-            refreshProducts()
-              .then(() => showToast("Đã cập nhật tồn", "success"))
-              .catch(() => showToast("Không cập nhật được kho", "error"));
-          }}
-          className="touch-btn h-11 w-11 bg-white text-slate-700 ring-1 ring-slate-200"
-        >
-          <RefreshCw className="h-5 w-5" aria-hidden />
-        </button>
-        {canManageProducts ? (
+    <div
+      role="tablist"
+      aria-label="Nhóm món"
+      className="grid gap-1.5"
+      style={{
+        gridTemplateColumns: `repeat(${Math.min(
+          Math.max(groupTabs.length, 1),
+          4
+        )}, minmax(0, 1fr))`,
+      }}
+    >
+      {groupTabs.map((tab) => {
+        const active = activeGroupId === tab.id;
+        const Icon = groupIcon(tab.id);
+        return (
           <button
+            key={tab.id}
             type="button"
-            aria-label={sortMode ? "Xong sắp xếp" : "Sắp xếp món"}
-            title={sortMode ? "Xong sắp xếp" : "Sắp xếp món"}
-            onClick={() => setSortMode((v) => !v)}
+            role="tab"
+            aria-selected={active}
+            onClick={() => setActiveGroupId(tab.id)}
             className={cn(
-              "touch-btn h-11 w-11",
-              sortMode
-                ? "bg-brand-700 text-white"
+              "relative flex min-h-[3.5rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 transition duration-150 active:scale-[0.97]",
+              active
+                ? "bg-brand-700 text-white shadow-[inset_0_1px_0_rgb(255_255_255_/_0.22)]"
                 : "bg-white text-slate-700 ring-1 ring-slate-200"
             )}
           >
-            <ArrowUpDown className="h-5 w-5" aria-hidden />
+            <Icon className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden />
+            <span className="w-full truncate text-center text-sm font-extrabold leading-tight">
+              {tab.name}
+            </span>
+            <span
+              className={cn(
+                "absolute right-1.5 top-1 rounded-full px-1.5 text-[11px] font-bold tabular-nums leading-4",
+                active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+              )}
+            >
+              {tab.count}
+            </span>
           </button>
-        ) : null}
-      </div>
+        );
+      })}
     </div>
+  );
+
+  const headerTools = (
+    <>
+      <button
+        type="button"
+        aria-label="Cập nhật tồn"
+        title="Cập nhật tồn"
+        onClick={() => {
+          refreshProducts()
+            .then(() => showToast("Đã cập nhật tồn", "success"))
+            .catch(() => showToast("Không cập nhật được kho", "error"));
+        }}
+        className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-700 ring-1 ring-slate-200 active:scale-95"
+      >
+        <RefreshCw className="h-5 w-5" aria-hidden />
+      </button>
+      {canManageProducts ? (
+        <button
+          type="button"
+          aria-label={sortMode ? "Xong sắp xếp" : "Sắp xếp món"}
+          title={sortMode ? "Xong sắp xếp" : "Sắp xếp món"}
+          onClick={() => setSortMode((v) => !v)}
+          className={cn(
+            "flex h-11 w-11 items-center justify-center rounded-2xl active:scale-95",
+            sortMode
+              ? "bg-brand-700 text-white"
+              : "bg-white text-slate-700 ring-1 ring-slate-200"
+          )}
+        >
+          <ArrowUpDown className="h-5 w-5" aria-hidden />
+        </button>
+      ) : null}
+    </>
   );
 
   return (
@@ -535,6 +547,7 @@ export default function EmployeeDesk() {
       dense
       employeeMode
       headerExtra={groupHeader}
+      headerActions={headerTools}
     >
       {sortMode ? (
         <p className="mb-2 text-sm font-bold text-brand-800">

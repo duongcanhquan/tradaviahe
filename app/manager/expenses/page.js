@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  PackageMinus,
   Pencil,
   Search,
   Trash2,
@@ -121,6 +122,7 @@ function ExpensesContent() {
     canAdjustShopFund,
     canDeleteShopFundEntry,
     canManageShareholderCapital,
+    canStocktake,
   } = useAuth();
   const [windowRows, setWindowRows] = useState([]);
   const [ledgerTick, setLedgerTick] = useState(0);
@@ -728,6 +730,25 @@ function ExpensesContent() {
         <p className="text-sm leading-snug text-slate-600">
           Két = nạp + thu tiền mặt − chi. Chuyển khoản không vào két.
         </p>
+        {canStocktake ? (
+          <Link
+            href="/manager/stock-out"
+            className="flex min-h-14 items-center gap-3 rounded-2xl bg-rose-50 px-4 py-3 ring-1 ring-rose-200 active:scale-[0.99]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-white">
+              <PackageMinus className="h-5 w-5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-bold text-rose-800">
+                Khai báo hao hụt
+              </span>
+              <span className="block text-xs leading-snug text-rose-700/80">
+                Nhân viên sử dụng · ngoại giao · hủy/hỏng/hết hạn
+              </span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-rose-400" aria-hidden />
+          </Link>
+        ) : null}
         {!ledgerOn ? (
           <section className="card-panel space-y-3">
             <button
