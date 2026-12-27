@@ -487,12 +487,12 @@ export default function EmployeeDesk() {
         {canStocktake ? (
           <Link
             href="/manager/stock-out"
-            aria-label="Hao hụt"
-            title="Hao hụt: NV ăn, chủ dùng, biếu, hủy hàng"
-            className="touch-btn h-11 gap-1 bg-rose-50 px-2.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200"
+            aria-label="Khai báo hao hụt"
+            title="Khai báo hao hụt: NV ăn, chủ dùng, biếu, hủy hàng"
+            className="touch-btn h-11 gap-1 whitespace-nowrap bg-rose-50 px-2.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200"
           >
-            <PackageMinus className="h-4 w-4" aria-hidden />
-            Hao hụt
+            <PackageMinus className="h-4 w-4 shrink-0" aria-hidden />
+            Khai báo hao hụt
           </Link>
         ) : null}
         <button

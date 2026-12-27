@@ -277,7 +277,7 @@ function StockOutContent() {
 
   return (
     <AppShell
-      title="Hao hụt"
+      title="Khai báo hao hụt"
       subtitle="Tìm món → số lượng → lý do"
     >
       <Link
