@@ -9,6 +9,7 @@ import {
   Banknote,
   Loader2,
   Minus,
+  PackageMinus,
   Plus,
   QrCode,
   RefreshCw,
@@ -68,7 +69,14 @@ function getDefaultCartUnitId(product) {
 }
 
 export default function EmployeeDesk() {
-  const { user, profile, role, canDeleteSales, canManageProducts } = useAuth();
+  const {
+    user,
+    profile,
+    role,
+    canDeleteSales,
+    canManageProducts,
+    canStocktake,
+  } = useAuth();
   const { showToast } = useToast();
   const [catalog, setCatalog] = useState([]);
   const [groups, setGroups] = useState(DEFAULT_PRODUCT_GROUPS);
@@ -476,6 +484,17 @@ export default function EmployeeDesk() {
         </ChipRow>
       </div>
       <div className="flex shrink-0 gap-1.5">
+        {canStocktake ? (
+          <Link
+            href="/manager/stock-out"
+            aria-label="Hao hụt"
+            title="Hao hụt: NV ăn, chủ dùng, biếu, hủy hàng"
+            className="touch-btn h-11 gap-1 bg-rose-50 px-2.5 text-xs font-bold text-rose-700 ring-1 ring-rose-200"
+          >
+            <PackageMinus className="h-4 w-4" aria-hidden />
+            Hao hụt
+          </Link>
+        ) : null}
         <button
           type="button"
           aria-label="Cập nhật tồn"

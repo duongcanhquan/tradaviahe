@@ -34,6 +34,15 @@ import {
 import { deleteSaleTransaction } from "@/lib/sales";
 import { summarizeShopPnl } from "@/lib/pnl";
 import {
+  profitAfterLosses,
+  stocktakeLossValue,
+  summarizeStockOuts,
+} from "@/lib/stockOut";
+import {
+  readStockOutsInRange,
+  readStocktakesInRange,
+} from "@/lib/stockOutWrite";
+import {
   productsByIdMap,
   refreshProducts,
   subscribeProducts,
@@ -93,6 +102,7 @@ function DashboardContent() {
     canDeleteSales,
   } = useAuth();
   const [allTx, setAllTx] = useState([]);
+  const [lossRows, setLossRows] = useState({ stockOuts: [], stocktakes: [] });
   const [products, setProducts] = useState([]);
   const [loadingTx, setLoadingTx] = useState(false);
   const [period, setPeriod] = useState("day");
@@ -204,6 +214,17 @@ function DashboardContent() {
     const job = todayOnly
       ? loadDoisoatToday()
       : readTransactionsInRange(bounds.from, bounds.to);
+    Promise.all([
+      readStockOutsInRange(bounds.from, bounds.to),
+      readStocktakesInRange(bounds.from, bounds.to),
+    ])
+      .then(([stockOuts, stocktakes]) => {
+        if (!cancelled) setLossRows({ stockOuts, stocktakes });
+      })
+      .catch((error) => {
+        console.error(error);
+        if (!cancelled) setLossRows({ stockOuts: [], stocktakes: [] });
+      });
     job
       .then((rows) => {
         if (cancelled) return;
@@ -262,6 +283,19 @@ function DashboardContent() {
     () => summarizeShopPnl(periodTx, productsById),
     [periodTx, productsById]
   );
+
+  const periodLosses = useMemo(() => {
+    const stockOut = summarizeStockOuts(lossRows.stockOuts);
+    const stocktakeLoss = stocktakeLossValue(lossRows.stocktakes);
+    return {
+      stockOutTotal: stockOut.total,
+      stocktakeLoss,
+      profit: profitAfterLosses(periodPnl.grossMargin, {
+        stockOutTotal: stockOut.total,
+        stocktakeLoss,
+      }),
+    };
+  }, [lossRows, periodPnl.grossMargin]);
 
   const periodTotals = useMemo(() => {
     const goods = sumGoodsIncomeByMethod(periodTx);
@@ -480,6 +514,42 @@ function DashboardContent() {
             value={loadingTx ? 0 : periodPnl.grossMargin}
             tone="success"
           />
+        </div>
+        <div className="card-panel space-y-1.5 text-sm">
+          <div className="flex justify-between gap-2">
+            <Link
+              href="/manager/stock-out"
+              className="font-semibold text-brand-800 underline-offset-2 hover:underline"
+            >
+              Hao hụt (NV ăn, chủ dùng, biếu, hủy)
+            </Link>
+            <span className="money font-bold text-rose-700">
+              − <Money amount={loadingTx ? 0 : periodLosses.stockOutTotal} />
+            </span>
+          </div>
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-600">Thiếu khi kiểm kho</span>
+            <span
+              className={`money font-bold ${
+                periodLosses.stocktakeLoss < 0 ? "text-emerald-700" : "text-rose-700"
+              }`}
+            >
+              {periodLosses.stocktakeLoss < 0 ? "+ " : "− "}
+              <Money
+                amount={loadingTx ? 0 : Math.abs(periodLosses.stocktakeLoss)}
+              />
+            </span>
+          </div>
+          <div className="flex justify-between gap-2 border-t border-slate-100 pt-1.5">
+            <span className="font-bold text-slate-900">Lãi sau hao hụt</span>
+            <span
+              className={`money font-bold ${
+                periodLosses.profit < 0 ? "text-rose-700" : "text-emerald-700"
+              }`}
+            >
+              <Money amount={loadingTx ? 0 : periodLosses.profit} />
+            </span>
+          </div>
         </div>
         {!loadingTx && periodPnl.revenue > 0 && periodPnl.cogs === 0 ? (
           <p className="alert-soft text-xs">

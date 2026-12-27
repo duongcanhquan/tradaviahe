@@ -10,6 +10,7 @@ import {
   Download,
   History,
   Loader2,
+  PackageMinus,
   Pencil,
   Plus,
   Save,
@@ -1844,6 +1845,16 @@ function InventoryContent() {
           </FilterChip>
         ) : null}
       </ChipRow>
+
+      {canStocktake ? (
+        <Link
+          href="/manager/stock-out"
+          className="touch-btn mb-3 h-12 w-full gap-2 bg-rose-600 text-sm font-bold text-white"
+        >
+          <PackageMinus className="h-5 w-5" aria-hidden />
+          Hao hụt · NV ăn, chủ dùng, biếu, hủy hàng
+        </Link>
+      ) : null}
 
       <ChipRow className="mb-3">
         {[

@@ -45,6 +45,16 @@ import {
 } from "@/lib/monthly";
 import { summarizeShopPnl } from "@/lib/pnl";
 import {
+  STOCK_OUT_REASONS,
+  profitAfterLosses,
+  stocktakeLossValue,
+  summarizeStockOuts,
+} from "@/lib/stockOut";
+import {
+  readStockOutsInRange,
+  readStocktakesInRange,
+} from "@/lib/stockOutWrite";
+import {
   productsByIdMap,
   refreshProducts,
   subscribeProducts,
@@ -95,6 +105,7 @@ function MonthlyContent() {
   const [dateFrom, setDateFrom] = useState(initialBounds.from);
   const [dateTo, setDateTo] = useState(initialBounds.to);
   const [allTx, setAllTx] = useState([]);
+  const [lossRows, setLossRows] = useState({ stockOuts: [], stocktakes: [] });
   const [products, setProducts] = useState([]);
   const [capitalEntries, setCapitalEntries] = useState([]);
   const [users, setUsers] = useState([]);
@@ -131,6 +142,17 @@ function MonthlyContent() {
     if (!monthAsked) return undefined;
     let cancelled = false;
     setLoadingTx(true);
+    Promise.all([
+      readStockOutsInRange(dateFrom, dateTo),
+      readStocktakesInRange(dateFrom, dateTo),
+    ])
+      .then(([stockOuts, stocktakes]) => {
+        if (!cancelled) setLossRows({ stockOuts, stocktakes });
+      })
+      .catch((error) => {
+        console.error(error);
+        if (!cancelled) setLossRows({ stockOuts: [], stocktakes: [] });
+      });
     readAllTransactionsInRange(dateFrom, dateTo)
       .then((list) => {
         if (cancelled) return;
@@ -168,6 +190,19 @@ function MonthlyContent() {
     () => summarizeShopPnl(monthTx, productsById),
     [monthTx, productsById]
   );
+
+  const losses = useMemo(() => {
+    const stockOut = summarizeStockOuts(lossRows.stockOuts);
+    const stocktakeLoss = stocktakeLossValue(lossRows.stocktakes);
+    return {
+      stockOut,
+      stocktakeLoss,
+      profit: profitAfterLosses(shopPnl.grossMargin, {
+        stockOutTotal: stockOut.total,
+        stocktakeLoss,
+      }),
+    };
+  }, [lossRows, shopPnl.grossMargin]);
 
   useEffect(() => {
     if (!canViewDividends) {
@@ -507,10 +542,63 @@ function MonthlyContent() {
                   </p>
                 </div>
               </div>
+              <div className="space-y-1.5 rounded-2xl bg-slate-50 p-3 text-sm ring-1 ring-slate-100">
+                {STOCK_OUT_REASONS.map((r) => (
+                  <div key={r.id} className="flex justify-between gap-2">
+                    <span className="text-slate-600">{r.label}</span>
+                    <span className="money font-bold text-rose-700">
+                      − <Money amount={losses.stockOut.byReason[r.id] || 0} />
+                    </span>
+                  </div>
+                ))}
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-600">Thiếu khi kiểm kho</span>
+                  <span
+                    className={`money font-bold ${
+                      losses.stocktakeLoss < 0
+                        ? "text-emerald-700"
+                        : "text-rose-700"
+                    }`}
+                  >
+                    {losses.stocktakeLoss < 0 ? "+ " : "− "}
+                    <Money amount={Math.abs(losses.stocktakeLoss)} />
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 border-t border-slate-200 pt-1.5">
+                  <span className="font-bold text-slate-900">
+                    Lãi sau hao hụt
+                  </span>
+                  <span
+                    className={`money font-bold ${
+                      losses.profit < 0 ? "text-rose-700" : "text-emerald-700"
+                    }`}
+                  >
+                    <Money amount={losses.profit} />
+                  </span>
+                </div>
+                {Object.keys(losses.stockOut.byPerson).length ? (
+                  <div className="border-t border-slate-200 pt-1.5">
+                    <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
+                      Hao hụt theo người
+                    </p>
+                    {Object.entries(losses.stockOut.byPerson)
+                      .sort((a, b) => b[1] - a[1])
+                      .map(([name, value]) => (
+                        <div key={name} className="flex justify-between gap-2">
+                          <span className="text-slate-600">{name}</span>
+                          <span className="money font-bold text-slate-900">
+                            <Money amount={value} />
+                          </span>
+                        </div>
+                      ))}
+                  </div>
+                ) : null}
+              </div>
               <p className="text-sm text-slate-500">
-                Lãi gộp = doanh thu trên bill − giá vốn lúc bán. Đổi giá hoặc
-                nhập hàng sau đó không tính lại bill cũ. Cổ tức dưới đây vẫn
-                theo Thu − chi.
+                Lãi gộp = doanh thu trên bill − giá vốn lúc bán. Hao hụt và
+                thiếu khi kiểm kho tính theo giá vốn. Cổ tức dưới đây vẫn
+                theo Thu − chi (tiền nhập hàng đã trừ lúc mua, không trừ lần
+                hai).
               </p>
             </div>
           </section>

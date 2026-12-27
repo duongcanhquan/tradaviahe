@@ -54,6 +54,7 @@ export default function BottomNav() {
               : href === "/manager/inventory"
                 ? pathname === "/manager/inventory" ||
                   pathname?.startsWith("/manager/inventory/") ||
+                  pathname === "/manager/stock-out" ||
                   pathname === "/manager/products" ||
                   pathname?.startsWith("/manager/products/")
                 : pathname === href || pathname?.startsWith(`${href}/`);
