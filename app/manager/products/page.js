@@ -949,10 +949,10 @@ function ProductsContent() {
             setTab("ingredient");
             openCreate(PRODUCT_KIND.INGREDIENT);
           }}
-          className="touch-btn h-14 gap-2 bg-slate-800 px-3 text-white"
+          className="touch-btn h-14 min-w-0 gap-1.5 whitespace-nowrap bg-slate-800 !px-2 text-white"
         >
-          <Plus className="h-5 w-5" aria-hidden />
-          <span className="text-sm font-bold">Thêm nguyên liệu</span>
+          <Plus className="h-5 w-5 shrink-0" aria-hidden />
+          <span className="text-sm font-bold">Nguyên liệu</span>
         </button>
         <button
           type="button"
@@ -960,10 +960,10 @@ function ProductsContent() {
             setTab("finished");
             openCreate(PRODUCT_KIND.FINISHED);
           }}
-          className="touch-btn h-14 gap-2 bg-brand-700 px-3 text-white"
+          className="touch-btn h-14 min-w-0 gap-1.5 whitespace-nowrap bg-brand-700 !px-2 text-white"
         >
-          <Plus className="h-5 w-5" aria-hidden />
-          <span className="text-sm font-bold">Thêm món bán</span>
+          <Plus className="h-5 w-5 shrink-0" aria-hidden />
+          <span className="text-sm font-bold">Món bán</span>
         </button>
       </div>
 
@@ -1165,7 +1165,7 @@ function ProductsContent() {
                   key={row.id}
                   className="rounded-2xl bg-white px-4 py-3 ring-1 ring-slate-200"
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-col gap-2">
                     <div className="min-w-0">
                       <p className="truncate text-lg font-bold text-slate-900">
                         {row.name}
@@ -1183,14 +1183,23 @@ function ProductsContent() {
                           : ""}
                       </p>
                     </div>
-                    <div className="flex shrink-0 gap-1">
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        aria-label="Sửa món"
+                        onClick={() => openEdit(row)}
+                        className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-50 px-3 text-sm font-bold text-brand-800 ring-1 ring-brand-100"
+                      >
+                        <Pencil className="h-4 w-4" />
+                        Sửa
+                      </button>
                       {tab === "finished" ? (
                         <>
                           <button
                             type="button"
                             aria-label="Đưa lên"
                             onClick={() => handleMoveProduct(row, "up")}
-                            className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100"
+                            className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100"
                           >
                             <ArrowUp className="h-4 w-4" />
                           </button>
@@ -1198,27 +1207,18 @@ function ProductsContent() {
                             type="button"
                             aria-label="Đưa xuống"
                             onClick={() => handleMoveProduct(row, "down")}
-                            className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100"
+                            className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100"
                           >
                             <ArrowDown className="h-4 w-4" />
                           </button>
                         </>
                       ) : null}
-                      <button
-                        type="button"
-                        aria-label="Sửa món"
-                        onClick={() => openEdit(row)}
-                        className="flex h-12 items-center gap-1 rounded-xl bg-slate-100 px-3 text-sm font-bold text-slate-800"
-                      >
-                        <Pencil className="h-4 w-4" />
-                        Sửa
-                      </button>
                       {row.kind !== PRODUCT_KIND.INGREDIENT || isSuperAdmin ? (
                       <button
                         type="button"
                         aria-label="Xóa"
                         onClick={() => handleDelete(row)}
-                        className="flex h-12 w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-700"
+                        className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-rose-700"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

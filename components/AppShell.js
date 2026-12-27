@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Settings } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import BottomNav from "@/components/BottomNav";
-import { SharedQrFab } from "@/components/SharedQr";
+import { SharedQrHeaderButton } from "@/components/SharedQr";
 import { displayRoleLabel } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
@@ -58,6 +58,7 @@ export default function AppShell({
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {headerActions}
+              {canOperateShop && !simple ? <SharedQrHeaderButton /> : null}
               {!simple ? (
                 <div className="hidden max-w-[7.5rem] flex-col items-end sm:flex">
                   <span className="truncate text-xs font-bold text-slate-800">
@@ -94,7 +95,6 @@ export default function AppShell({
         {children}
       </main>
       <BottomNav />
-      {canOperateShop && !simple ? <SharedQrFab /> : null}
     </div>
   );
 }

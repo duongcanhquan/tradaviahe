@@ -762,21 +762,21 @@ function ExpensesContent() {
               <button
                 type="button"
                 onClick={() => applyPreset("week")}
-                className="touch-btn h-12 bg-white text-sm font-bold text-slate-700 ring-1 ring-slate-200"
+                className="touch-btn h-12 min-w-0 whitespace-nowrap bg-white !px-1 text-sm font-bold text-slate-700 ring-1 ring-slate-200"
               >
                 Tuần này
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset("month")}
-                className="touch-btn h-12 bg-white text-sm font-bold text-slate-700 ring-1 ring-slate-200"
+                className="touch-btn h-12 min-w-0 whitespace-nowrap bg-white !px-1 text-sm font-bold text-slate-700 ring-1 ring-slate-200"
               >
                 Tháng này
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset("all")}
-                className="touch-btn h-12 bg-violet-50 text-sm font-bold text-violet-950 ring-1 ring-violet-200"
+                className="touch-btn h-12 min-w-0 whitespace-nowrap bg-violet-50 !px-1 text-sm font-bold text-violet-950 ring-1 ring-violet-200"
               >
                 Từ đầu
               </button>

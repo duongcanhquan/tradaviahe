@@ -370,7 +370,7 @@ function DashboardContent() {
                   setPeriod(item.id);
                   setReportAsked(true);
                 }}
-                className={`touch-btn h-12 w-full rounded-2xl px-1 text-xs font-bold leading-tight ring-1 sm:text-sm ${
+                className={`touch-btn h-12 w-full min-w-0 whitespace-nowrap rounded-2xl !px-1 text-sm font-bold leading-tight ring-1 ${
                   active ? item.on : item.idle
                 }`}
               >
@@ -409,7 +409,7 @@ function DashboardContent() {
         {canViewInvestmentCapital ? (
           <Link
             href="/dashboard/capital"
-            className="touch-btn h-12 gap-1 border border-white/70 bg-white/45 px-1 text-xs font-bold text-brand-900 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.85)] backdrop-blur-md"
+            className="touch-btn h-12 min-w-0 gap-1.5 whitespace-nowrap border border-white/70 bg-white/45 !px-1 text-sm font-bold text-brand-900 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.85)] backdrop-blur-md"
           >
             <Landmark className="h-4 w-4 shrink-0" aria-hidden />
             Vốn
@@ -417,14 +417,14 @@ function DashboardContent() {
         ) : null}
         <Link
           href="/dashboard/monthly"
-          className="touch-btn h-12 gap-1 border border-amber-200/80 bg-amber-100/55 px-1 text-xs font-bold text-amber-950 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.8)] backdrop-blur-md"
+          className="touch-btn h-12 min-w-0 gap-1.5 whitespace-nowrap border border-amber-200/80 bg-amber-100/55 !px-1 text-sm font-bold text-amber-950 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.8)] backdrop-blur-md"
         >
           <CalendarDays className="h-4 w-4 shrink-0" aria-hidden />
           {canViewDividends ? "Cổ tức" : "Theo tháng"}
         </Link>
         <Link
           href="/manager/sales"
-          className="touch-btn h-12 gap-1 border border-white/70 bg-slate-900/75 px-1 text-xs font-bold text-white shadow-[inset_0_1px_0_rgb(255_255_255_/_0.18)] backdrop-blur-md"
+          className="touch-btn h-12 min-w-0 gap-1.5 whitespace-nowrap border border-white/70 bg-slate-900/75 !px-1 text-sm font-bold text-white shadow-[inset_0_1px_0_rgb(255_255_255_/_0.18)] backdrop-blur-md"
         >
           <Receipt className="h-4 w-4 shrink-0" aria-hidden />
           Sổ bán

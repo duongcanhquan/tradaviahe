@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
+  Coffee,
+  Handshake,
   Loader2,
   Minus,
   PackageMinus,
@@ -51,9 +53,15 @@ import {
   voidStockOut,
 } from "@/lib/stockOutWrite";
 import { subscribeUsers } from "@/lib/users";
-import { formatCurrency } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 
 const SEARCH_LIMIT = 8;
+
+const REASON_ICONS = {
+  staff_meal: Coffee,
+  hospitality: Handshake,
+  spoilage: Trash2,
+};
 
 const PERIODS = [
   { id: "day", label: "Hôm nay" },
@@ -400,17 +408,35 @@ function StockOutContent() {
 
         <div className="space-y-2">
           <FieldLabel>2. Lý do</FieldLabel>
-          <div className="grid grid-cols-3 gap-2">
-            {STOCK_OUT_REASONS.map((r) => (
-              <FilterChip
-                key={r.id}
-                active={reason === r.id}
-                onClick={() => setReason(r.id)}
-                className="h-auto min-h-14 whitespace-normal px-2 py-2 leading-tight"
-              >
-                {r.label}
-              </FilterChip>
-            ))}
+          <div className="grid grid-cols-3 gap-2" role="radiogroup">
+            {STOCK_OUT_REASONS.map((r) => {
+              const Icon = REASON_ICONS[r.id] || PackageMinus;
+              const selected = reason === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  onClick={() => setReason(r.id)}
+                  className={cn(
+                    "flex min-h-[5.5rem] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 px-1.5 py-2 text-center text-sm font-bold leading-tight transition active:scale-[0.97]",
+                    selected
+                      ? "border-rose-600 bg-rose-600 text-white shadow-sm"
+                      : "border-slate-200 bg-white text-slate-800"
+                  )}
+                >
+                  <Icon
+                    className={cn(
+                      "h-6 w-6",
+                      selected ? "text-white" : "text-rose-600"
+                    )}
+                    aria-hidden
+                  />
+                  {r.label}
+                </button>
+              );
+            })}
           </div>
           {reasonDef ? (
             <p className="text-sm text-slate-600">{reasonDef.hint}</p>

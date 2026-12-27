@@ -1156,62 +1156,6 @@ function InventoryContent() {
           value={loading ? 0 : inventorySummary.costValue}
           tone="brand"
         />
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <button
-            type="button"
-            disabled={loading || !products.length}
-            onClick={() => {
-              try {
-                const result = openInventoryPdf(products);
-                if (!result.rows.length) {
-                  showToast("Chưa có hàng tồn để xuất", "info");
-                  return;
-                }
-                if (result.blocked) {
-                  showToast(
-                    `Đã tải ${result.filename} · mở file rồi In → Lưu PDF`,
-                    "info"
-                  );
-                  return;
-                }
-                showToast(
-                  `Đã mở báo cáo ${result.rows.length} món · chọn Lưu thành PDF`,
-                  "success"
-                );
-              } catch (error) {
-                console.error(error);
-                showToast(error?.message || "Không xuất được PDF", "error");
-              }
-            }}
-            className="touch-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand-700 text-sm font-bold text-white disabled:opacity-50"
-          >
-            <Download className="h-4 w-4" aria-hidden />
-            Xuất PDF tồn kho
-          </button>
-          <button
-            type="button"
-            disabled={loading || !products.length}
-            onClick={() => {
-              try {
-                const { rows, filename } = downloadInventoryCsv(products);
-                if (!rows.length) {
-                  showToast("Chưa có hàng tồn để xuất", "info");
-                  return;
-                }
-                showToast(
-                  `Đã tải ${filename} · ${rows.length} món (cột ; )`,
-                  "success"
-                );
-              } catch (error) {
-                console.error(error);
-                showToast(error?.message || "Không xuất được file", "error");
-              }
-            }}
-            className="touch-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white text-sm font-bold text-slate-800 ring-1 ring-slate-200 disabled:opacity-50"
-          >
-            Xuất CSV (Excel)
-          </button>
-        </div>
         <div className="grid grid-cols-3 gap-2">
           <MetricTile
             label="Số món"
@@ -1278,6 +1222,63 @@ function InventoryContent() {
               </p>
             ) : null}
           </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={loading || !products.length}
+            onClick={() => {
+              try {
+                const result = openInventoryPdf(products);
+                if (!result.rows.length) {
+                  showToast("Chưa có hàng tồn để xuất", "info");
+                  return;
+                }
+                if (result.blocked) {
+                  showToast(
+                    `Đã tải ${result.filename} · mở file rồi In → Lưu PDF`,
+                    "info"
+                  );
+                  return;
+                }
+                showToast(
+                  `Đã mở báo cáo ${result.rows.length} món · chọn Lưu thành PDF`,
+                  "success"
+                );
+              } catch (error) {
+                console.error(error);
+                showToast(error?.message || "Không xuất được PDF", "error");
+              }
+            }}
+            className="touch-btn flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-white !px-2 text-sm font-bold text-slate-700 ring-1 ring-slate-200 disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" aria-hidden />
+            Xuất PDF
+          </button>
+          <button
+            type="button"
+            disabled={loading || !products.length}
+            onClick={() => {
+              try {
+                const { rows, filename } = downloadInventoryCsv(products);
+                if (!rows.length) {
+                  showToast("Chưa có hàng tồn để xuất", "info");
+                  return;
+                }
+                showToast(
+                  `Đã tải ${filename} · ${rows.length} món (cột ; )`,
+                  "success"
+                );
+              } catch (error) {
+                console.error(error);
+                showToast(error?.message || "Không xuất được file", "error");
+              }
+            }}
+            className="touch-btn flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-white !px-2 text-sm font-bold text-slate-700 ring-1 ring-slate-200 disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" aria-hidden />
+            Xuất Excel
+          </button>
         </div>
         {filter !== "all" && !loading ? (
           <p className="hint-line">

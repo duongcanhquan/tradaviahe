@@ -177,8 +177,8 @@ export function SharedQrSheet({ open, onClose, initialAmount = "" }) {
   );
 }
 
-/** Nút nổi góc phải dưới — bấm hiện QR ngay trên điện thoại */
-export function SharedQrFab() {
+/** Nút QR trên header — không nổi đè nội dung / nút trong trang. */
+export function SharedQrHeaderButton() {
   const [open, setOpen] = useState(false);
 
   // Warm bank + prefetch QR tài khoản ngay khi vào app (trước khi bấm).
@@ -210,9 +210,9 @@ export function SharedQrFab() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Mở QR chuyển khoản"
-        className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] right-4 z-[55] flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-brand-700 text-white shadow-[0_4px_16px_rgb(30_64_175_/_0.35)] transition duration-200 active:scale-95"
+        className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-2xl bg-brand-700 text-white shadow-[0_4px_12px_rgb(30_64_175_/_0.25)] transition duration-200 active:scale-95"
       >
-        <QrCode className="h-7 w-7" aria-hidden />
+        <QrCode className="h-5 w-5" aria-hidden />
       </button>
       <SharedQrSheet open={open} onClose={() => setOpen(false)} />
     </>
