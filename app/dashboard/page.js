@@ -289,6 +289,7 @@ function DashboardContent() {
     const stocktakeLoss = stocktakeLossValue(lossRows.stocktakes);
     return {
       stockOutTotal: stockOut.total,
+      staffPaid: stockOut.paidTotal,
       stocktakeLoss,
       profit: profitAfterLosses(periodPnl.grossMargin, {
         stockOutTotal: stockOut.total,
@@ -521,12 +522,22 @@ function DashboardContent() {
               href="/manager/stock-out"
               className="font-semibold text-brand-800 underline-offset-2 hover:underline"
             >
-              Hao hụt (NV ăn, chủ dùng, biếu, hủy)
+              Hao hụt (ngoại giao, hủy/hỏng/hết hạn)
             </Link>
             <span className="money font-bold text-rose-700">
               − <Money amount={loadingTx ? 0 : periodLosses.stockOutTotal} />
             </span>
           </div>
+          {!loadingTx && periodLosses.staffPaid > 0 ? (
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-600">
+                Nhân viên sử dụng · đã thu giá gốc
+              </span>
+              <span className="money font-bold text-emerald-700">
+                <Money amount={periodLosses.staffPaid} />
+              </span>
+            </div>
+          ) : null}
           <div className="flex justify-between gap-2">
             <span className="text-slate-600">Thiếu khi kiểm kho</span>
             <span

@@ -543,14 +543,43 @@ function MonthlyContent() {
                 </div>
               </div>
               <div className="space-y-1.5 rounded-2xl bg-slate-50 p-3 text-sm ring-1 ring-slate-100">
-                {STOCK_OUT_REASONS.map((r) => (
-                  <div key={r.id} className="flex justify-between gap-2">
-                    <span className="text-slate-600">{r.label}</span>
-                    <span className="money font-bold text-rose-700">
-                      − <Money amount={losses.stockOut.byReason[r.id] || 0} />
-                    </span>
-                  </div>
-                ))}
+                {STOCK_OUT_REASONS.map((r) =>
+                  r.collectsCash ? (
+                    <div key={r.id} className="space-y-1.5">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-slate-600">
+                          {r.label} · đã thu giá gốc
+                        </span>
+                        <span className="money font-bold text-emerald-700">
+                          <Money amount={losses.stockOut.paidTotal} />
+                        </span>
+                      </div>
+                      {losses.stockOut.lossByReason[r.id] > 0 ? (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-600">
+                            Nhân viên dùng chưa thu (phiếu cũ)
+                          </span>
+                          <span className="money font-bold text-rose-700">
+                            −{" "}
+                            <Money amount={losses.stockOut.lossByReason[r.id]} />
+                          </span>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <div key={r.id} className="flex justify-between gap-2">
+                      <span className="text-slate-600">
+                        {r.id === "hospitality"
+                          ? `${r.label} (chi phí Quan hệ)`
+                          : `${r.label} (mất giá vốn)`}
+                      </span>
+                      <span className="money font-bold text-rose-700">
+                        −{" "}
+                        <Money amount={losses.stockOut.lossByReason[r.id] || 0} />
+                      </span>
+                    </div>
+                  )
+                )}
                 <div className="flex justify-between gap-2">
                   <span className="text-slate-600">Thiếu khi kiểm kho</span>
                   <span

@@ -124,7 +124,7 @@ service cloud.firestore {
       allow update, delete: if isInvestorPlus();
     }
 
-    // Xuất không bán (NV ăn, chủ dùng, ngoại giao, hủy) — chỉ SA hủy phiếu, không xóa
+    // Khai báo hao hụt (NV sử dụng, ngoại giao, hủy/hỏng) — chỉ SA hủy phiếu, không xóa
     match /stock_outs/{id} {
       allow read: if isManagerPlus();
       allow create: if isManagerPlus()

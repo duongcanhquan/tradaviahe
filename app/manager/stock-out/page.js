@@ -183,6 +183,7 @@ function StockOutContent() {
     0
   );
   const reasonDef = stockOutReason(reason);
+  const collectsCash = Boolean(reasonDef?.collectsCash);
   const noteRequired = stockOutNoteRequired(reason, totalCost);
   const summary = useMemo(() => summarizeStockOuts(history), [history]);
 
@@ -235,7 +236,9 @@ function StockOutContent() {
       }
       if (Object.keys(patches).length) patchCachedProducts(patches);
       showToast(
-        `Đã trừ hao hụt · ${stockOutReasonLabel(reason)} · giá vốn ${formatCurrency(result.totalCost)}`,
+        result.paidAmount > 0
+          ? `Đã thu ${formatCurrency(result.paidAmount)} tiền mặt của ${takenBy.trim()} · trừ kho`
+          : `Đã trừ hao hụt · ${stockOutReasonLabel(reason)} · giá vốn ${formatCurrency(result.totalCost)}`,
         "success"
       );
       setCart([]);
@@ -254,7 +257,9 @@ function StockOutContent() {
   const handleVoid = async (row) => {
     if (!row?.id) return;
     const ok = window.confirm(
-      `Hủy phiếu hao hụt “${stockOutReasonLabel(row.reason)}”? Tồn đã trừ sẽ được trả lại.`
+      row.paidAmount > 0
+        ? `Hủy phiếu “${stockOutReasonLabel(row.reason)}”? Tồn được trả lại và khoản thu ${formatCurrency(row.paidAmount)} bị xóa khỏi két — nhớ trả tiền lại cho nhân viên.`
+        : `Hủy phiếu hao hụt “${stockOutReasonLabel(row.reason)}”? Tồn đã trừ sẽ được trả lại.`
     );
     if (!ok) return;
     setVoidingId(row.id);
@@ -290,8 +295,9 @@ function StockOutContent() {
 
       <section className="card-panel mb-4 space-y-4">
         <p className="hint-line">
-          Trừ tồn theo giá vốn. Không trừ két hay quỹ — tiền đã chi lúc nhập.
-          Giá trị hao hụt được trừ vào lãi gộp trên báo cáo.
+          Trừ tồn theo giá vốn. Nhân viên sử dụng thì trả tiền mặt giá gốc vào
+          két. Ngoại giao và hủy hàng không trừ két (tiền đã chi lúc nhập), chỉ
+          trừ vào lãi trên báo cáo.
         </p>
 
         <label className="block">
@@ -394,25 +400,30 @@ function StockOutContent() {
 
         <div className="space-y-2">
           <FieldLabel>2. Lý do</FieldLabel>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-3 gap-2">
             {STOCK_OUT_REASONS.map((r) => (
               <FilterChip
                 key={r.id}
                 active={reason === r.id}
                 onClick={() => setReason(r.id)}
-                className="h-auto min-h-12 whitespace-normal py-2 leading-tight"
+                className="h-auto min-h-14 whitespace-normal px-2 py-2 leading-tight"
               >
                 {r.label}
               </FilterChip>
             ))}
           </div>
+          {reasonDef ? (
+            <p className="text-sm text-slate-600">{reasonDef.hint}</p>
+          ) : null}
         </div>
 
         {reason ? (
           <>
             <label className="block">
               <FieldLabel optional={!reasonDef?.needsPerson}>
-                Người lấy / người dùng
+                {reasonDef?.collectsCash
+                  ? "Nhân viên sử dụng"
+                  : "Người lấy / người nhận"}
               </FieldLabel>
               <input
                 className="field-input"
@@ -435,13 +446,11 @@ function StockOutContent() {
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder={
-                  reason === "owner_use"
-                    ? "Ghi rõ: ai dùng, dùng vào việc gì"
-                    : reason === "hospitality"
-                      ? "Ghi rõ: biếu ai, dịp gì"
-                      : reason === "spoilage"
-                        ? "VD: hết hạn 25/12, hỏng do ẩm"
-                        : "VD: cơm trưa ca sáng"
+                  reason === "hospitality"
+                    ? "Ghi rõ: biếu ai, dịp gì"
+                    : reason === "spoilage"
+                      ? "VD: hết hạn 25/12, hỏng do ẩm"
+                      : "VD: cơm trưa ca sáng"
                 }
               />
               {noteRequired ? (
@@ -453,20 +462,33 @@ function StockOutContent() {
           </>
         ) : null}
 
-        <div className="flex items-center justify-between rounded-2xl bg-rose-50 px-3 py-3 ring-1 ring-rose-100">
-          <span className="text-sm font-bold text-rose-950">
-            Tổng giá vốn hao hụt
-          </span>
-          <span className="money text-lg font-bold text-rose-700">
-            <Money amount={totalCost} />
-          </span>
-        </div>
+        {collectsCash ? (
+          <div className="flex items-center justify-between rounded-2xl bg-emerald-50 px-3 py-3 ring-1 ring-emerald-100">
+            <span className="text-sm font-bold text-emerald-950">
+              Nhân viên trả tiền mặt (giá gốc)
+            </span>
+            <span className="money text-lg font-bold text-emerald-700">
+              <Money amount={totalCost} />
+            </span>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between rounded-2xl bg-rose-50 px-3 py-3 ring-1 ring-rose-100">
+            <span className="text-sm font-bold text-rose-950">
+              Tổng giá vốn hao hụt
+            </span>
+            <span className="money text-lg font-bold text-rose-700">
+              <Money amount={totalCost} />
+            </span>
+          </div>
+        )}
 
         <button
           type="button"
           disabled={saving || !cart.length || !reason}
           onClick={handleSave}
-          className="touch-btn h-14 w-full gap-2 bg-rose-700 text-white disabled:opacity-50"
+          className={`touch-btn h-14 w-full gap-2 text-white disabled:opacity-50 ${
+            collectsCash ? "bg-emerald-700" : "bg-rose-700"
+          }`}
         >
           {saving ? (
             <Loader2 className="h-5 w-5 animate-spin" />
@@ -479,7 +501,9 @@ function StockOutContent() {
               ? "Chọn món trước"
               : !reason
                 ? "Chọn lý do"
-                : "Trừ hao hụt khỏi kho"}
+                : collectsCash
+                  ? `Thu ${formatCurrency(totalCost)} · trừ kho`
+                  : "Trừ hao hụt khỏi kho"}
         </button>
       </section>
 
@@ -500,19 +524,46 @@ function StockOutContent() {
           ))}
         </ChipRow>
 
-        <StatCard label="Tổng giá vốn hao hụt" value={summary.total} tone="danger" />
+        <StatCard
+          label="Quán mất (trừ vào lãi)"
+          value={summary.total}
+          tone="danger"
+        />
         {summary.count ? (
           <div className="card-panel space-y-1.5 text-sm">
             {STOCK_OUT_REASONS.filter((r) => summary.byReason[r.id]).map(
               (r) => (
                 <div key={r.id} className="flex justify-between gap-2">
-                  <span className="text-slate-600">{r.label}</span>
-                  <span className="money font-bold text-slate-900">
-                    <Money amount={summary.byReason[r.id]} />
+                  <span className="text-slate-600">
+                    {r.label}
+                    {r.collectsCash ? " · đã thu tiền" : ""}
+                  </span>
+                  <span
+                    className={`money font-bold ${
+                      r.collectsCash ? "text-emerald-700" : "text-rose-700"
+                    }`}
+                  >
+                    <Money
+                      amount={
+                        r.collectsCash
+                          ? summary.byReason[r.id]
+                          : summary.lossByReason[r.id]
+                      }
+                    />
                   </span>
                 </div>
               )
             )}
+            {summary.lossByReason.staff_meal > 0 ? (
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-600">
+                  Nhân viên dùng chưa thu (phiếu cũ)
+                </span>
+                <span className="money font-bold text-rose-700">
+                  <Money amount={summary.lossByReason.staff_meal} />
+                </span>
+              </div>
+            ) : null}
             {Object.keys(summary.byPerson).length ? (
               <div className="mt-2 border-t border-slate-100 pt-2">
                 <p className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">
@@ -539,7 +590,7 @@ function StockOutContent() {
           <EmptyState
             icon={PackageMinus}
             title="Chưa có phiếu hao hụt"
-            description="Ghi khi nhân viên ăn, chủ dùng, biếu khách hoặc hủy hàng hỏng."
+            description="Ghi khi nhân viên sử dụng, biếu khách hoặc hủy hàng hỏng, hết hạn."
           />
         ) : (
           history.map((row) => (
@@ -570,9 +621,18 @@ function StockOutContent() {
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-2">
-                  <p className="money font-bold text-rose-700">
+                  <p
+                    className={`money font-bold ${
+                      row.paidAmount > 0 ? "text-emerald-700" : "text-rose-700"
+                    }`}
+                  >
                     <Money amount={row.totalCost} />
                   </p>
+                  {row.paidAmount > 0 ? (
+                    <p className="text-xs font-semibold text-emerald-700">
+                      Đã thu tiền mặt
+                    </p>
+                  ) : null}
                   {isSuperAdmin && !row.voided ? (
                     <button
                       type="button"
