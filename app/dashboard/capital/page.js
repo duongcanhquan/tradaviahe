@@ -1136,12 +1136,12 @@ function CapitalContent() {
         if (receiveVoidBlockedByStock(error)) {
           const force = window.confirm(
             `${error.message}\n\n` +
-              `Xóa dòng chi ${formatCurrency(row.amount)}, trả tiền về vốn, và trả giá vốn về trước phiếu?\n` +
-              `Tồn giữ nguyên — chỉnh ở Kiểm kho nếu số lượng cũng sai.`
+              `Vẫn xóa phiếu ${formatCurrency(row.amount)}? Tiền trả về vốn, giá vốn về trước phiếu,\n` +
+              `tồn trừ phần còn lại (tối đa số đã nhập, không âm).`
           );
           if (force) {
             try {
-              await releaseInventoryReceiveMoney({
+              const released = await releaseInventoryReceiveMoney({
                 id: row.id,
                 fundSource: "capital",
                 role: profile?.role,
@@ -1149,7 +1149,9 @@ function CapitalContent() {
               if (editingExpense?.id === row.id) setEditingExpense(null);
               noteCapitalChanged();
               showToast(
-                "Đã trả tiền về vốn và trả giá vốn nếu có. Tồn không đổi.",
+                released?.removeQty > 0
+                  ? `Đã xóa phiếu · tồn −${released.removeQty} · tiền về vốn.`
+                  : "Đã xóa phiếu, tiền về vốn. Tồn đã hết từ trước.",
                 "success"
               );
               return;

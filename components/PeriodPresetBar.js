@@ -38,7 +38,7 @@ export default function PeriodPresetBar({ active = "day", onChange }) {
             key={item.id}
             type="button"
             onClick={() => onChange?.(item.id)}
-            className={`touch-btn h-12 w-full rounded-2xl px-0.5 text-[11px] font-bold ring-1 sm:text-sm ${
+            className={`touch-btn h-12 w-full min-w-0 whitespace-nowrap rounded-2xl !px-1 text-sm font-bold ring-1 ${
               selected ? item.on : item.idle
             }`}
           >

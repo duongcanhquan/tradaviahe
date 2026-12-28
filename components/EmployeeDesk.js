@@ -7,22 +7,25 @@ import {
   ArrowUp,
   ArrowUpDown,
   Banknote,
+  CupSoda,
+  LayoutGrid,
   Loader2,
   Minus,
+  Package,
   Plus,
   QrCode,
   RefreshCw,
+  ShoppingBag,
   Smartphone,
+  Sparkles,
+  Tag,
   Trash2,
+  UtensilsCrossed,
+  X,
 } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import { Money } from "@/components/StatusBadges";
-import {
-  BottomSheet,
-  EmptyState,
-  FilterChip,
-  ChipRow,
-} from "@/components/ui/MobileUI";
+import { BottomSheet, EmptyState } from "@/components/ui/MobileUI";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/Toast";
 import { formatActorLabel } from "@/lib/audit";
@@ -67,8 +70,26 @@ function getDefaultCartUnitId(product) {
   return defaultSellUnit(product)?.id || "base";
 }
 
+const GROUP_ICONS = {
+  drinks: CupSoda,
+  food: UtensilsCrossed,
+  goods: Package,
+  service: Sparkles,
+  __ungrouped: LayoutGrid,
+};
+
+function groupIcon(groupId) {
+  return GROUP_ICONS[groupId] || Tag;
+}
+
 export default function EmployeeDesk() {
-  const { user, profile, role, canDeleteSales, canManageProducts } = useAuth();
+  const {
+    user,
+    profile,
+    role,
+    canDeleteSales,
+    canManageProducts,
+  } = useAuth();
   const { showToast } = useToast();
   const [catalog, setCatalog] = useState([]);
   const [groups, setGroups] = useState(DEFAULT_PRODUCT_GROUPS);
@@ -78,6 +99,7 @@ export default function EmployeeDesk() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [showQr, setShowQr] = useState(false);
+  const [showCart, setShowCart] = useState(false);
   const [bank, setBank] = useState(getCachedBank);
   const [myRecent, setMyRecent] = useState([]);
   const [showHistory, setShowHistory] = useState(false);
@@ -92,6 +114,7 @@ export default function EmployeeDesk() {
         const active = rows.filter((g) => g.active !== false);
         setGroups(active.length ? active : DEFAULT_PRODUCT_GROUPS);
         setActiveGroupId((prev) => {
+          if (prev === "__ungrouped") return prev;
           if (active.some((g) => g.id === prev)) return prev;
           return active[0]?.id || DEFAULT_PRODUCT_GROUPS[0].id;
         });
@@ -186,20 +209,16 @@ export default function EmployeeDesk() {
     [catalog]
   );
 
+  const UNGROUPED_ID = "__ungrouped";
+
   const visibleProducts = useMemo(() => {
-    let rows;
-    const inGroup = products.filter((p) => p.groupId === activeGroupId);
-    if (activeGroupId === groups[0]?.id) {
-      const ungrouped = products.filter(
-        (p) => !p.groupId || !knownGroupIds.has(p.groupId)
-      );
-      const seen = new Set(inGroup.map((p) => p.id));
-      rows = [...inGroup, ...ungrouped.filter((p) => !seen.has(p.id))];
-    } else {
-      rows = inGroup;
-    }
+    const rows =
+      activeGroupId === UNGROUPED_ID
+        ? products.filter(isUngroupedProduct)
+        : products.filter((p) => p.groupId === activeGroupId);
     return [...rows].sort(comparePosOrder);
-  }, [products, activeGroupId, groups, knownGroupIds]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isUngroupedProduct uses knownGroupIds
+  }, [products, activeGroupId, knownGroupIds]);
 
   const resolveCartUnitId = (product, line) => {
     if (!product) return "base";
@@ -260,13 +279,10 @@ export default function EmployeeDesk() {
   const total = cartItems.reduce((sum, item) => sum + item.lineRevenue, 0);
   const totalQty = cartItems.reduce((sum, item) => sum + item.qty, 0);
 
-  const countInGroup = (groupId) => {
-    const n = products.filter((p) => p.groupId === groupId).length;
-    if (groupId === groups[0]?.id) {
-      return n + products.filter(isUngroupedProduct).length;
-    }
-    return n;
-  };
+  const countInGroup = (groupId) =>
+    products.filter((p) => p.groupId === groupId).length;
+
+  const ungroupedCount = products.filter(isUngroupedProduct).length;
 
   const bumpFlash = (id) => {
     setFlashId(id);
@@ -295,6 +311,11 @@ export default function EmployeeDesk() {
 
   const setCartUnit = (productId, unitId) => {
     pickSellUnit(productId, unitId);
+  };
+
+  const clearCart = () => {
+    setCart({});
+    setShowCart(false);
   };
 
   const writeSale = async ({ items, amount, paymentMethod }) => {
@@ -345,6 +366,15 @@ export default function EmployeeDesk() {
       if (amount <= 0) {
         throw new Error("Số tiền phải > 0");
       }
+      for (const line of saleItems) {
+        const unitCost = Number(line.unitCost) || 0;
+        const unitPrice = Number(line.unitPrice) || 0;
+        if (unitCost > 0 && unitPrice < unitCost) {
+          throw new Error(
+            `Giá bán “${line.name || "món"}” thấp hơn giá vốn — cấm bán dưới vốn`
+          );
+        }
+      }
       // Không chặn bán khi sổ tồn lệch — trừ kho mềm phía server (kẹp ≥ 0).
     } catch (error) {
       console.error(error);
@@ -357,6 +387,7 @@ export default function EmployeeDesk() {
     setSubmitting(true);
     setCart({});
     setShowQr(false);
+    setShowCart(false);
     try {
       await writeSale({ ...snapshot, paymentMethod });
       const via = paymentMethod === "banking" ? "Chuyển khoản" : "Tiền mặt";
@@ -426,65 +457,96 @@ export default function EmployeeDesk() {
 
   const displayName = profile?.name || profile?.username || "Nhân viên";
 
+  const groupTabs = [
+    ...groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      count: countInGroup(g.id),
+    })),
+    ...(ungroupedCount > 0
+      ? [{ id: UNGROUPED_ID, name: "Chưa nhóm", count: ungroupedCount }]
+      : []),
+  ];
+
   const groupHeader = (
-    <div className="flex items-start gap-2">
-      <div className="min-w-0 flex-1">
-        <ChipRow>
-          {groups.map((g) => {
-            const active = activeGroupId === g.id;
-            return (
-              <FilterChip
-                key={g.id}
-                active={active}
-                onClick={() => setActiveGroupId(g.id)}
-                className="gap-1.5"
-              >
-                <span className="truncate">{g.name}</span>
-                <span
-                  className={cn(
-                    "tabular-nums text-xs",
-                    active ? "text-white/80" : "text-slate-500"
-                  )}
-                >
-                  {countInGroup(g.id)}
-                </span>
-              </FilterChip>
-            );
-          })}
-        </ChipRow>
-      </div>
-      <div className="flex shrink-0 gap-1.5">
-        <button
-          type="button"
-          aria-label="Cập nhật tồn"
-          title="Cập nhật tồn"
-          onClick={() => {
-            refreshProducts()
-              .then(() => showToast("Đã cập nhật tồn", "success"))
-              .catch(() => showToast("Không cập nhật được kho", "error"));
-          }}
-          className="touch-btn h-11 w-11 bg-white text-slate-700 ring-1 ring-slate-200"
-        >
-          <RefreshCw className="h-5 w-5" aria-hidden />
-        </button>
-        {canManageProducts ? (
+    <div
+      role="tablist"
+      aria-label="Nhóm món"
+      className="grid gap-1.5"
+      style={{
+        gridTemplateColumns: `repeat(${Math.min(
+          Math.max(groupTabs.length, 1),
+          4
+        )}, minmax(0, 1fr))`,
+      }}
+    >
+      {groupTabs.map((tab) => {
+        const active = activeGroupId === tab.id;
+        const Icon = groupIcon(tab.id);
+        return (
           <button
+            key={tab.id}
             type="button"
-            aria-label={sortMode ? "Xong sắp xếp" : "Sắp xếp món"}
-            title={sortMode ? "Xong sắp xếp" : "Sắp xếp món"}
-            onClick={() => setSortMode((v) => !v)}
+            role="tab"
+            aria-selected={active}
+            onClick={() => setActiveGroupId(tab.id)}
             className={cn(
-              "touch-btn h-11 w-11",
-              sortMode
-                ? "bg-brand-700 text-white"
+              "relative flex min-h-[3.5rem] min-w-0 flex-col items-center justify-center gap-0.5 rounded-2xl px-1 py-1.5 transition duration-150 active:scale-[0.97]",
+              active
+                ? "bg-brand-700 text-white shadow-[inset_0_1px_0_rgb(255_255_255_/_0.22)]"
                 : "bg-white text-slate-700 ring-1 ring-slate-200"
             )}
           >
-            <ArrowUpDown className="h-5 w-5" aria-hidden />
+            <Icon className="h-5 w-5 shrink-0" strokeWidth={2.25} aria-hidden />
+            <span className="w-full truncate text-center text-sm font-extrabold leading-tight">
+              {tab.name}
+            </span>
+            <span
+              className={cn(
+                "absolute right-1.5 top-1 rounded-full px-1.5 text-[11px] font-bold tabular-nums leading-4",
+                active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
+              )}
+            >
+              {tab.count}
+            </span>
           </button>
-        ) : null}
-      </div>
+        );
+      })}
     </div>
+  );
+
+  const headerTools = (
+    <>
+      <button
+        type="button"
+        aria-label="Cập nhật tồn"
+        title="Cập nhật tồn"
+        onClick={() => {
+          refreshProducts()
+            .then(() => showToast("Đã cập nhật tồn", "success"))
+            .catch(() => showToast("Không cập nhật được kho", "error"));
+        }}
+        className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-slate-700 ring-1 ring-slate-200 active:scale-95"
+      >
+        <RefreshCw className="h-5 w-5" aria-hidden />
+      </button>
+      {canManageProducts ? (
+        <button
+          type="button"
+          aria-label={sortMode ? "Xong sắp xếp" : "Sắp xếp món"}
+          title={sortMode ? "Xong sắp xếp" : "Sắp xếp món"}
+          onClick={() => setSortMode((v) => !v)}
+          className={cn(
+            "flex h-11 w-11 items-center justify-center rounded-2xl active:scale-95",
+            sortMode
+              ? "bg-brand-700 text-white"
+              : "bg-white text-slate-700 ring-1 ring-slate-200"
+          )}
+        >
+          <ArrowUpDown className="h-5 w-5" aria-hidden />
+        </button>
+      ) : null}
+    </>
   );
 
   return (
@@ -494,6 +556,7 @@ export default function EmployeeDesk() {
       dense
       employeeMode
       headerExtra={groupHeader}
+      headerActions={headerTools}
     >
       {sortMode ? (
         <p className="mb-2 text-sm font-bold text-brand-800">
@@ -559,9 +622,9 @@ export default function EmployeeDesk() {
                   key={product.id}
                   className={cn(
                     "relative flex overflow-hidden rounded-2xl bg-white ring-1 transition duration-150",
-                    multiUnit ? "min-h-[6rem]" : "min-h-[5.5rem]",
+                    multiUnit ? "min-h-[8rem]" : "min-h-[6.25rem]",
                     active
-                      ? "ring-2 ring-brand-700 shadow-soft"
+                      ? "bg-brand-50/60 ring-2 ring-brand-700 shadow-soft"
                       : dimCard
                         ? "ring-amber-200"
                         : "ring-slate-200",
@@ -617,115 +680,89 @@ export default function EmployeeDesk() {
                       </div>
                     </>
                   ) : (
-                    <>
-                      <div className="flex min-w-0 flex-1 flex-col justify-center px-3 py-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (bookLow) {
-                              showToast(
-                                `“${product.name}” sổ tồn thấp — vẫn bán được. Nhớ nhập hàng / kiểm kho sau.`,
-                                "info"
-                              );
-                            }
-                            changeQty(product.id, 1);
-                          }}
-                          className="w-full text-left active:opacity-80"
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <button
+                        type="button"
+                        aria-label={`Thêm ${product.name}`}
+                        disabled={submitting}
+                        onClick={() => {
+                          if (bookLow) {
+                            showToast(
+                              `“${product.name}” sổ tồn thấp — vẫn bán được. Nhớ nhập hàng / kiểm kho sau.`,
+                              "info"
+                            );
+                          }
+                          changeQty(product.id, 1);
+                        }}
+                        className="flex w-full flex-1 flex-col items-start px-3 pb-2 pt-2.5 text-left active:bg-brand-50 disabled:opacity-60"
+                      >
+                        <p className="line-clamp-2 w-full pr-8 text-base font-bold leading-snug text-slate-900">
+                          {product.name}
+                        </p>
+                        <p className="money mt-auto pt-1 text-base font-extrabold leading-tight text-brand-700">
+                          <Money amount={price} />
+                          {selectedUnit?.label ? (
+                            <span className="ml-0.5 text-xs font-semibold text-slate-400">
+                              /{selectedUnit.label}
+                            </span>
+                          ) : null}
+                        </p>
+                        <p
+                          className={cn(
+                            "mt-0.5 pr-11 text-xs font-semibold leading-tight",
+                            bookLow || stockLow
+                              ? "text-amber-700"
+                              : "text-slate-400"
+                          )}
                         >
-                          <div className="flex items-start justify-between gap-1">
-                            <p className="line-clamp-2 min-w-0 flex-1 text-base font-bold leading-snug text-slate-900">
-                              {product.name}
-                              {stockLabel != null ? (
-                                <span
-                                  className={cn(
-                                    "ml-1 font-semibold",
-                                    bookLow || stockLow
-                                      ? "text-amber-700"
-                                      : "text-slate-500"
-                                  )}
-                                >
-                                  ({stockLabel})
-                                </span>
-                              ) : null}
-                            </p>
-                            <span
+                          {bookLow
+                            ? recipeItem && recipeGap?.name
+                              ? `${recipeGap.name} sổ còn ${recipeGap.have} · vẫn bán`
+                              : "Sổ hết · vẫn bán"
+                            : stockLabel != null
+                              ? `Còn ${stockLabel}`
+                              : "\u00a0"}
+                        </p>
+                      </button>
+                      {multiUnit ? (
+                        <div className="flex flex-wrap gap-1 px-2 pb-2 pr-12">
+                          {sellableUnits.map((unit) => (
+                            <button
+                              key={unit.id}
+                              type="button"
+                              onClick={() => pickSellUnit(product.id, unit.id)}
                               className={cn(
-                                "money flex h-7 min-w-[1.75rem] shrink-0 items-center justify-center rounded-lg px-1.5 text-sm font-extrabold",
-                                active
-                                  ? "bg-brand-700 text-white"
-                                  : "bg-slate-100 text-slate-500"
+                                "h-10 min-w-[2.75rem] rounded-xl px-2.5 text-sm font-bold ring-1",
+                                unit.id === unitId
+                                  ? "bg-brand-700 text-white ring-brand-700"
+                                  : "bg-slate-50 text-slate-600 ring-slate-200"
                               )}
                             >
-                              {qty}
-                            </span>
-                          </div>
-                          <p className="money mt-1 text-sm font-bold text-brand-700">
-                            <Money amount={price} />
-                            {selectedUnit?.label ? (
-                              <span className="ml-1 font-semibold text-slate-400">
-                                / {selectedUnit.label}
-                              </span>
-                            ) : null}
-                          </p>
-                          {bookLow ? (
-                            <p className="mt-0.5 text-xs font-bold text-amber-700">
-                              {recipeItem && recipeGap?.name
-                                ? `“${recipeGap.name}” sổ còn ${recipeGap.have} · vẫn bán`
-                                : "Sổ tồn thấp · vẫn bán được"}
-                            </p>
-                          ) : null}
-                        </button>
-                        {multiUnit ? (
-                          <div className="mt-1.5 flex flex-wrap gap-1">
-                            {sellableUnits.map((unit) => (
-                              <button
-                                key={unit.id}
-                                type="button"
-                                onClick={() =>
-                                  pickSellUnit(product.id, unit.id)
-                                }
-                                className={cn(
-                                  "h-11 rounded-xl px-2.5 text-sm font-bold ring-1",
-                                  unit.id === unitId
-                                    ? "bg-brand-700 text-white ring-brand-700"
-                                    : "bg-white text-slate-600 ring-slate-200"
-                                )}
-                              >
-                                {unit.label}
-                              </button>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
-                      <div className="flex w-11 flex-col border-l border-slate-100">
-                        <button
-                          type="button"
-                          aria-label={`Thêm ${product.name}`}
-                          disabled={submitting}
-                          onClick={() => {
-                            if (bookLow) {
-                              showToast(
-                                `“${product.name}” sổ tồn thấp — vẫn bán được. Nhớ nhập hàng / kiểm kho sau.`,
-                                "info"
-                              );
-                            }
-                            changeQty(product.id, 1);
-                          }}
-                          className="flex flex-1 items-center justify-center bg-brand-700 text-white active:bg-brand-800 disabled:opacity-50"
-                        >
-                          <Plus className="h-5 w-5" strokeWidth={2.5} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Giảm ${product.name}`}
-                          disabled={!qty || submitting}
-                          onClick={() => changeQty(product.id, -1)}
-                          className="flex flex-1 items-center justify-center bg-slate-100 text-slate-700 active:bg-slate-200 disabled:opacity-25"
-                        >
-                          <Minus className="h-5 w-5" strokeWidth={2.5} />
-                        </button>
-                      </div>
-                    </>
+                              {unit.label}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                      {active ? (
+                        <>
+                          <span
+                            className="money pointer-events-none absolute right-2 top-2 flex h-7 min-w-[1.75rem] items-center justify-center rounded-full bg-brand-700 px-2 text-sm font-extrabold text-white shadow-sm"
+                            aria-label={`Đã chọn ${qty}`}
+                          >
+                            {qty}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Bớt ${product.name}`}
+                            disabled={submitting}
+                            onClick={() => changeQty(product.id, -1)}
+                            className="absolute bottom-1.5 right-1.5 flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700 ring-1 ring-slate-200 active:bg-slate-200 disabled:opacity-40"
+                          >
+                            <Minus className="h-5 w-5" strokeWidth={2.5} />
+                          </button>
+                        </>
+                      ) : null}
+                    </div>
                   )}
                 </div>
               );
@@ -744,52 +781,6 @@ export default function EmployeeDesk() {
           title="Nhóm trống"
           description="Chọn nhóm khác ở phía trên."
         />
-      ) : null}
-
-      {totalQty > 0 ? (
-        <div className="mt-3 space-y-2 rounded-2xl bg-brand-50 px-3 py-3 ring-1 ring-brand-100">
-          {cartItems.map((item) => {
-            const sellableUnits = getSellableUnits(item.product);
-            const showUnitPicker =
-              Boolean(item.product?.packaging?.enabled) &&
-              sellableUnits.length > 1;
-
-            return (
-              <div
-                key={item.productId}
-                className="flex items-center gap-2 rounded-xl bg-white px-3 py-2"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-brand-950">
-                    {item.name} ×{item.qty}
-                  </p>
-                  <p className="money text-sm font-extrabold text-brand-700">
-                    <Money amount={item.lineRevenue} />
-                  </p>
-                </div>
-
-                {showUnitPicker ? (
-                  <select
-                    value={item.unitId}
-                    onChange={(e) => setCartUnit(item.productId, e.target.value)}
-                    className="h-11 shrink-0 rounded-xl border border-brand-200 bg-white px-2 text-sm font-bold text-slate-700 outline-none"
-                    aria-label={`Chọn đơn vị bán ${item.name}`}
-                  >
-                    {sellableUnits.map((unit) => (
-                      <option key={unit.id} value={unit.id}>
-                        {unit.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <span className="shrink-0 rounded-lg bg-brand-100 px-2.5 py-1.5 text-xs font-bold text-brand-800">
-                    {item.unitLabel}
-                  </span>
-                )}
-              </div>
-            );
-          })}
-        </div>
       ) : null}
 
       <button
@@ -899,13 +890,35 @@ export default function EmployeeDesk() {
       {/* Thanh thu — thumb zone */}
       <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] z-[45] border-t border-slate-200/90 bg-white/95 px-3 py-2 shadow-[0_-8px_24px_rgb(15_23_42_/_0.08)] backdrop-blur-xl">
         <div className="mx-auto max-w-lg space-y-2">
-          <div className="flex items-end justify-between px-0.5">
-            <p className="money text-3xl font-extrabold leading-none tracking-tight text-slate-900">
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <p className="money min-w-0 truncate text-3xl font-extrabold leading-none tracking-tight text-slate-900">
               <Money amount={total} />
             </p>
-            <p className="pb-0.5 text-sm font-bold text-slate-500">
-              {totalQty > 0 ? `${totalQty} phần` : "Chạm món"}
-            </p>
+            {totalQty > 0 ? (
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowCart(true)}
+                  className="flex h-11 items-center gap-1.5 rounded-xl bg-brand-50 px-3 text-sm font-bold text-brand-800 ring-1 ring-brand-200 active:scale-95"
+                >
+                  <ShoppingBag className="h-4 w-4" aria-hidden />
+                  {totalQty} phần
+                </button>
+                <button
+                  type="button"
+                  aria-label="Xóa hết món đã chọn"
+                  disabled={submitting}
+                  onClick={clearCart}
+                  className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-rose-700 ring-1 ring-rose-100 active:scale-95 disabled:opacity-40"
+                >
+                  <X className="h-5 w-5" aria-hidden />
+                </button>
+              </div>
+            ) : (
+              <p className="shrink-0 text-sm font-bold text-slate-400">
+                Chạm món để thêm
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-3 gap-2">
@@ -954,6 +967,105 @@ export default function EmployeeDesk() {
           </div>
         </div>
       </div>
+
+      <BottomSheet
+        open={showCart && totalQty > 0}
+        onClose={() => setShowCart(false)}
+        title={`Món đã chọn · ${totalQty} phần`}
+        subtitle={formatCurrency(total)}
+        lookMoney
+        labelledBy="employee-cart-title"
+        footer={
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={clearCart}
+              className="touch-btn h-12 gap-1.5 bg-rose-50 text-sm font-bold text-rose-700 ring-1 ring-rose-100"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden />
+              Xóa hết
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowCart(false)}
+              className="touch-btn h-12 bg-brand-700 text-sm font-bold text-white"
+            >
+              Xong
+            </button>
+          </div>
+        }
+      >
+        <div className="space-y-2">
+          {cartItems.map((item) => {
+            const sellableUnits = getSellableUnits(item.product);
+            const showUnitPicker =
+              Boolean(item.product?.packaging?.enabled) &&
+              sellableUnits.length > 1;
+            return (
+              <div
+                key={item.productId}
+                className="rounded-2xl bg-white px-3 py-2.5 ring-1 ring-slate-200"
+              >
+                <div className="flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-2 text-base font-bold leading-snug text-slate-900">
+                      {item.name}
+                    </p>
+                    <p className="money text-sm font-extrabold text-brand-700">
+                      <Money amount={item.lineRevenue} />
+                      {!showUnitPicker && item.unitLabel ? (
+                        <span className="ml-1 text-xs font-semibold text-slate-400">
+                          · {item.unitLabel}
+                        </span>
+                      ) : null}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`Bớt ${item.name}`}
+                      onClick={() => changeQty(item.productId, -1)}
+                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700 active:bg-slate-200"
+                    >
+                      <Minus className="h-5 w-5" strokeWidth={2.5} />
+                    </button>
+                    <span className="money w-8 text-center text-lg font-extrabold text-slate-900">
+                      {item.qty}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Thêm ${item.name}`}
+                      onClick={() => changeQty(item.productId, 1)}
+                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-700 text-white active:bg-brand-800"
+                    >
+                      <Plus className="h-5 w-5" strokeWidth={2.5} />
+                    </button>
+                  </div>
+                </div>
+                {showUnitPicker ? (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {sellableUnits.map((unit) => (
+                      <button
+                        key={unit.id}
+                        type="button"
+                        onClick={() => setCartUnit(item.productId, unit.id)}
+                        className={cn(
+                          "h-10 min-w-[3rem] rounded-xl px-3 text-sm font-bold ring-1",
+                          unit.id === item.unitId
+                            ? "bg-brand-700 text-white ring-brand-700"
+                            : "bg-white text-slate-600 ring-slate-200"
+                        )}
+                      >
+                        {unit.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      </BottomSheet>
 
       <BottomSheet
         open={showQr}

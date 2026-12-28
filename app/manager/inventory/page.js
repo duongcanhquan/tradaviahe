@@ -10,6 +10,7 @@ import {
   Download,
   History,
   Loader2,
+  PackageMinus,
   Pencil,
   Plus,
   Save,
@@ -59,6 +60,7 @@ import {
   receiveUnitChoices,
   receiveUnitNeedsPackFactor,
   withReceivePack,
+  applyCatalogPricesToUnits,
 } from "@/lib/packaging";
 import {
   COST_MODE,
@@ -77,6 +79,11 @@ import {
   zeroRecipeProductStocks,
 } from "@/lib/products";
 import { isInventoryReceivable, productUsesRecipe } from "@/lib/recipe";
+import {
+  DEFAULT_PRODUCT_GROUPS,
+  ensureDefaultProductGroups,
+  subscribeProductGroups,
+} from "@/lib/productGroups";
 import {
   downloadInventoryCsv,
   openInventoryPdf,
@@ -142,12 +149,37 @@ function isRecipeFinished(product) {
   return productUsesRecipe(product);
 }
 
+function catalogChoices(groups) {
+  const list = groups?.length ? groups : DEFAULT_PRODUCT_GROUPS;
+  return [
+    {
+      key: "ingredient",
+      label: "Nguyên liệu",
+      kind: PRODUCT_KIND.INGREDIENT,
+      groupId: "",
+    },
+    ...list.map((g) => ({
+      key: g.id,
+      label: g.name,
+      kind: PRODUCT_KIND.FINISHED,
+      groupId: g.id,
+    })),
+  ];
+}
+
+function choiceIsActive(choice, kind, groupId) {
+  if (choice.kind === PRODUCT_KIND.INGREDIENT) {
+    return kind === PRODUCT_KIND.INGREDIENT;
+  }
+  return kind === PRODUCT_KIND.FINISHED && groupId === choice.groupId;
+}
+
 function stockLine(product) {
   const qty = Number(product.inStock) || 0;
   const base = product.packaging?.baseUnit || product.unit || "đv";
   const pack = largestPackUnit(product);
-  if (!pack) return `${qty} ${base}`;
-  return `${qty} ${base} ≈ ${formatUnitCount(qty / pack.factor)} ${pack.label}`;
+  if (!pack) return `${formatUnitCount(qty)} ${base}`;
+  return `${formatUnitCount(qty)} ${base} ≈ ${formatUnitCount(qty / pack.factor)} ${pack.label}`;
 }
 
 function formatReceiveHistoryTime(row) {
@@ -161,18 +193,23 @@ function formatReceiveHistoryTime(row) {
   return row?.businessDate || "—";
 }
 
-const emptyForm = (kind = PRODUCT_KIND.INGREDIENT) => {
+const emptyForm = (kind = "") => {
   const isFin = kind === PRODUCT_KIND.FINISHED;
+  const isIng = kind === PRODUCT_KIND.INGREDIENT;
   const unit = isFin ? "chai" : "g";
   const hint = defaultIngredientPackHint(unit);
   return {
-    kind: isFin ? PRODUCT_KIND.FINISHED : PRODUCT_KIND.INGREDIENT,
+    kind: isFin
+      ? PRODUCT_KIND.FINISHED
+      : isIng
+        ? PRODUCT_KIND.INGREDIENT
+        : "",
     name: "",
     unit,
     inStock: "",
     cost: "",
     price: "",
-    groupId: isFin ? "drinks" : "",
+    groupId: "",
     packEnabled: false,
     packLabel: hint.packLabel,
     packFactor: hint.packFactor,
@@ -196,6 +233,7 @@ function InventoryContent() {
     canEditStockQty,
   } = useAuth();
   const [products, setProducts] = useState([]);
+  const [groups, setGroups] = useState([]);
   const [filter, setFilter] = useState("ingredient"); // all | ingredient | finished
   const [nameQuery, setNameQuery] = useState("");
   const [loading, setLoading] = useState(true);
@@ -208,9 +246,11 @@ function InventoryContent() {
   const [editing, setEditing] = useState(null);
   const [editForm, setEditForm] = useState({
     name: "",
+    kind: PRODUCT_KIND.INGREDIENT,
     unit: "g",
     cost: "",
     price: "",
+    groupId: "",
     inStock: "",
     packEnabled: false,
     packLabel: "thùng",
@@ -249,6 +289,15 @@ function InventoryContent() {
     );
     return () => unsub();
   }, [showToast]);
+
+  useEffect(() => {
+    ensureDefaultProductGroups().catch(() => {});
+    const unsub = subscribeProductGroups(
+      (list) => setGroups(list.filter((g) => g.active !== false)),
+      () => setGroups([])
+    );
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     const productId = historyProduct?.id;
@@ -368,6 +417,13 @@ function InventoryContent() {
 
   const handleAdd = async (e) => {
     e.preventDefault();
+    if (
+      form.kind !== PRODUCT_KIND.INGREDIENT &&
+      form.kind !== PRODUCT_KIND.FINISHED
+    ) {
+      showToast("Chọn loại: nguyên liệu, đồ ăn, nước uống hoặc đồ dùng", "error");
+      return;
+    }
     if (!form.name.trim()) {
       showToast("Nhập tên hàng", "error");
       return;
@@ -394,6 +450,10 @@ function InventoryContent() {
       return;
     }
     const isFin = form.kind === PRODUCT_KIND.FINISHED;
+    if (isFin && !String(form.groupId || "").trim()) {
+      showToast("Chọn loại: nguyên liệu, đồ ăn, nước uống hoặc đồ dùng", "error");
+      return;
+    }
     const sellPrice = isFin ? parseUnitCostInput(form.price) : 0;
     if (isFin && sellPrice <= 0) {
       showToast("Thành phẩm cần giá bán (POS)", "error");
@@ -445,7 +505,7 @@ function InventoryContent() {
         cost: baseCost,
         costMode: COST_MODE.MANUAL,
         price: sellPrice,
-        groupId: isFin ? form.groupId || "drinks" : null,
+        groupId: isFin ? form.groupId : null,
         recipe: [],
         active: true,
         ...pack,
@@ -525,6 +585,10 @@ function InventoryContent() {
     const pack = largestPackUnit(product);
     setEditForm({
       name: product.name || "",
+      kind:
+        product.kind === PRODUCT_KIND.FINISHED
+          ? PRODUCT_KIND.FINISHED
+          : PRODUCT_KIND.INGREDIENT,
       unit: product.unit || "g",
       cost:
         product.cost != null && product.cost !== ""
@@ -536,6 +600,7 @@ function InventoryContent() {
         product.price != null && product.price !== ""
           ? String(product.price)
           : "",
+      groupId: product.groupId || "",
       packEnabled: Boolean(pack),
       packLabel: pack?.label || defaultIngredientPackHint(product.unit).packLabel,
       packFactor: pack
@@ -551,7 +616,11 @@ function InventoryContent() {
       showToast("Nhập tên hàng", "error");
       return;
     }
-    const isFin = editing.kind === PRODUCT_KIND.FINISHED;
+    const isFin = editForm.kind === PRODUCT_KIND.FINISHED;
+    if (isFin && !String(editForm.groupId || "").trim()) {
+      showToast("Chọn loại: nguyên liệu, đồ ăn, nước uống hoặc đồ dùng", "error");
+      return;
+    }
     const sellPrice = parseUnitCostInput(editForm.price);
     if (isFin && sellPrice <= 0) {
       showToast("Thành phẩm cần giá bán (POS)", "error");
@@ -596,7 +665,11 @@ function InventoryContent() {
                 editing.packaging?.baseUnit || editForm.unit || "gói"
               ).trim() || "gói",
           };
-          units = editing.units;
+          units = applyCatalogPricesToUnits(editing.units, {
+            cost: baseCost,
+            price: sellPrice,
+            previousPrice: Number(editing.price) || 0,
+          });
         } else {
           const pack = resolvePackPayload({
             packEnabled: true,
@@ -619,7 +692,7 @@ function InventoryContent() {
         cost: baseCost,
         costMode: COST_MODE.MANUAL,
         price: sellPrice,
-        groupId: isFin ? editing.groupId || "drinks" : null,
+        groupId: isFin ? editForm.groupId : null,
         recipe: [],
         active: editing.active !== false,
         packaging,
@@ -809,17 +882,17 @@ function InventoryContent() {
         const payload = {
           updatedAt: serverTimestamp(),
         };
-        const baseCost = nextCost;
+        const unitFactor = Math.max(1, Number(selectedUnit?.factor) || 1);
+        const baseCost = Math.round(nextCost / unitFactor);
         payload.cost = baseCost;
         payload.costMode = COST_MODE.MANUAL;
         const norm = normalizeProductUnits(product);
         if (norm.enabled && norm.units.length) {
-          payload.units = norm.units.map((u) => ({
-            ...u,
-            sellCost: Math.round(
-              baseCost * Math.max(1, Number(u.factor) || 1)
-            ),
-          }));
+          payload.units = applyCatalogPricesToUnits(norm.units, {
+            cost: baseCost,
+            price: Number(product.price) || 0,
+            previousPrice: Number(product.price) || 0,
+          });
           payload.packaging = {
             enabled: true,
             baseUnit: norm.baseUnit,
@@ -827,6 +900,19 @@ function InventoryContent() {
           payload.unit = norm.baseUnit;
         }
         await updateDoc(doc(db, "products", product.id), payload);
+        patchCachedProducts({
+          [product.id]: {
+            cost: baseCost,
+            costMode: COST_MODE.MANUAL,
+            ...(payload.units
+              ? {
+                  units: payload.units,
+                  packaging: payload.packaging,
+                  unit: payload.unit,
+                }
+              : {}),
+          },
+        });
         await recomputeRecipeCosts(products);
         showToast(
           hasCost
@@ -940,8 +1026,8 @@ function InventoryContent() {
       if (receiveVoidBlockedByStock(error)) {
         const force = window.confirm(
           `${error.message}\n\n` +
-            `Xóa dòng tiền ${formatCurrency(row.amount)}, trả về quỹ, và trả giá vốn về trước phiếu?\n` +
-            `Tồn giữ nguyên — chỉnh ở Kiểm kho nếu số lượng cũng sai.`
+            `Vẫn xóa phiếu ${formatCurrency(row.amount)}? Tiền trả về quỹ, giá vốn về trước phiếu,\n` +
+            `tồn trừ phần còn lại (tối đa ${formatUnitCount(row.receiveQty)} ${row.unit}, không âm).`
         );
         if (force) {
           try {
@@ -951,9 +1037,9 @@ function InventoryContent() {
               role,
             });
             showToast(
-              released?.costRestored
-                ? "Đã trả tiền về quỹ và trả giá vốn. Tồn không đổi."
-                : "Đã xóa dòng tiền, quỹ đã cộng lại. Tồn không đổi.",
+              released?.removeQty > 0
+                ? `Đã xóa phiếu · tồn −${formatUnitCount(released.removeQty)} · tiền về quỹ.`
+                : "Đã xóa phiếu, tiền về quỹ. Tồn đã hết từ trước.",
               "success"
             );
             setHistoryTick((n) => n + 1);
@@ -1070,62 +1156,6 @@ function InventoryContent() {
           value={loading ? 0 : inventorySummary.costValue}
           tone="brand"
         />
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <button
-            type="button"
-            disabled={loading || !products.length}
-            onClick={() => {
-              try {
-                const result = openInventoryPdf(products);
-                if (!result.rows.length) {
-                  showToast("Chưa có hàng tồn để xuất", "info");
-                  return;
-                }
-                if (result.blocked) {
-                  showToast(
-                    `Đã tải ${result.filename} · mở file rồi In → Lưu PDF`,
-                    "info"
-                  );
-                  return;
-                }
-                showToast(
-                  `Đã mở báo cáo ${result.rows.length} món · chọn Lưu thành PDF`,
-                  "success"
-                );
-              } catch (error) {
-                console.error(error);
-                showToast(error?.message || "Không xuất được PDF", "error");
-              }
-            }}
-            className="touch-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand-700 text-sm font-bold text-white disabled:opacity-50"
-          >
-            <Download className="h-4 w-4" aria-hidden />
-            Xuất PDF tồn kho
-          </button>
-          <button
-            type="button"
-            disabled={loading || !products.length}
-            onClick={() => {
-              try {
-                const { rows, filename } = downloadInventoryCsv(products);
-                if (!rows.length) {
-                  showToast("Chưa có hàng tồn để xuất", "info");
-                  return;
-                }
-                showToast(
-                  `Đã tải ${filename} · ${rows.length} món (cột ; )`,
-                  "success"
-                );
-              } catch (error) {
-                console.error(error);
-                showToast(error?.message || "Không xuất được file", "error");
-              }
-            }}
-            className="touch-btn flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white text-sm font-bold text-slate-800 ring-1 ring-slate-200 disabled:opacity-50"
-          >
-            Xuất CSV (Excel)
-          </button>
-        </div>
         <div className="grid grid-cols-3 gap-2">
           <MetricTile
             label="Số món"
@@ -1133,7 +1163,7 @@ function InventoryContent() {
           />
           <MetricTile
             label="Tổng SL tồn"
-            value={loading ? "—" : inventorySummary.totalQty}
+            value={loading ? "—" : formatUnitCount(inventorySummary.totalQty)}
           />
           <MetricTile
             label="Sắp hết ≤5"
@@ -1160,7 +1190,7 @@ function InventoryContent() {
               Nguyên liệu
             </p>
             <p className="mt-1 text-sm font-bold text-slate-900">
-              SL {loading ? "—" : inventorySummary.ingredientQty}
+              SL {loading ? "—" : formatUnitCount(inventorySummary.ingredientQty)}
             </p>
             <p className="money mt-0.5 text-xs font-bold text-slate-700">
               {loading ? (
@@ -1175,7 +1205,7 @@ function InventoryContent() {
               Thành phẩm
             </p>
             <p className="mt-1 text-sm font-bold text-slate-900">
-              SL {loading ? "—" : inventorySummary.finishedQty}
+              SL {loading ? "—" : formatUnitCount(inventorySummary.finishedQty)}
             </p>
             <p className="money mt-0.5 text-xs font-bold text-slate-700">
               Nhập{" "}
@@ -1193,6 +1223,63 @@ function InventoryContent() {
             ) : null}
           </div>
         </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={loading || !products.length}
+            onClick={() => {
+              try {
+                const result = openInventoryPdf(products);
+                if (!result.rows.length) {
+                  showToast("Chưa có hàng tồn để xuất", "info");
+                  return;
+                }
+                if (result.blocked) {
+                  showToast(
+                    `Đã tải ${result.filename} · mở file rồi In → Lưu PDF`,
+                    "info"
+                  );
+                  return;
+                }
+                showToast(
+                  `Đã mở báo cáo ${result.rows.length} món · chọn Lưu thành PDF`,
+                  "success"
+                );
+              } catch (error) {
+                console.error(error);
+                showToast(error?.message || "Không xuất được PDF", "error");
+              }
+            }}
+            className="touch-btn flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-white !px-2 text-sm font-bold text-slate-700 ring-1 ring-slate-200 disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" aria-hidden />
+            Xuất PDF
+          </button>
+          <button
+            type="button"
+            disabled={loading || !products.length}
+            onClick={() => {
+              try {
+                const { rows, filename } = downloadInventoryCsv(products);
+                if (!rows.length) {
+                  showToast("Chưa có hàng tồn để xuất", "info");
+                  return;
+                }
+                showToast(
+                  `Đã tải ${filename} · ${rows.length} món (cột ; )`,
+                  "success"
+                );
+              } catch (error) {
+                console.error(error);
+                showToast(error?.message || "Không xuất được file", "error");
+              }
+            }}
+            className="touch-btn flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl bg-white !px-2 text-sm font-bold text-slate-700 ring-1 ring-slate-200 disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" aria-hidden />
+            Xuất Excel
+          </button>
+        </div>
         {filter !== "all" && !loading ? (
           <p className="hint-line">
             Toàn kho (không lọc):{" "}
@@ -1200,7 +1287,7 @@ function InventoryContent() {
               {allInventorySummary.skuCount} món
             </span>
             {" · "}
-            SL {allInventorySummary.totalQty}
+            SL {formatUnitCount(allInventorySummary.totalQty)}
             {" · "}
             <span className="money font-semibold text-brand-800">
               <Money amount={allInventorySummary.costValue} />
@@ -1215,13 +1302,7 @@ function InventoryContent() {
           type="button"
           onClick={() => {
             setShowAdd(true);
-            setForm(
-              emptyForm(
-                filter === "finished"
-                  ? PRODUCT_KIND.FINISHED
-                  : PRODUCT_KIND.INGREDIENT
-              )
-            );
+            setForm(emptyForm());
           }}
           className="touch-btn mb-3 h-12 w-full gap-2 bg-white text-sm font-bold text-slate-700 ring-1 ring-slate-200"
         >
@@ -1233,12 +1314,8 @@ function InventoryContent() {
       <BottomSheet
         open={showAdd}
         onClose={() => setShowAdd(false)}
-        title={
-          form.kind === PRODUCT_KIND.FINISHED
-            ? "Thêm thành phẩm nhập"
-            : "Thêm nguyên liệu kho"
-        }
-        subtitle="Chỉ tạo khi chưa có trong danh mục"
+        title="Thêm hàng kho"
+        subtitle="Chọn loại: nguyên liệu, đồ ăn, nước uống…"
         labelledBy="inventory-add-sheet"
         footer={
           <button
@@ -1258,34 +1335,40 @@ function InventoryContent() {
                 ? "Lưu + nhập hàng + trừ quỹ"
                 : form.kind === PRODUCT_KIND.FINISHED
                   ? "Lưu thành phẩm (tồn 0)"
-                  : "Lưu nguyên liệu (tồn 0)"}
+                  : form.kind === PRODUCT_KIND.INGREDIENT
+                    ? "Lưu nguyên liệu (tồn 0)"
+                    : "Lưu"}
           </button>
         }
       >
           <form id="inventory-add-form" onSubmit={handleAdd} className="space-y-3">
-            <ChipRow>
-              {[
-                { id: PRODUCT_KIND.INGREDIENT, label: "Nguyên liệu" },
-                { id: PRODUCT_KIND.FINISHED, label: "Hàng bán nguyên" },
-              ].map((k) => (
-                <FilterChip
-                  key={k.id}
-                  active={form.kind === k.id}
-                  onClick={() => {
-                    const next = emptyForm(k.id);
-                    setForm((f) => ({
-                      ...next,
-                      name: f.name,
-                      inStock: f.inStock,
-                      cost: f.cost,
-                      price: f.price,
-                    }));
-                  }}
-                >
-                  {k.label}
-                </FilterChip>
-              ))}
-            </ChipRow>
+            <div className="space-y-2">
+              <FieldLabel>Loại hàng</FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                {catalogChoices(groups).map((choice) => (
+                  <FilterChip
+                    key={choice.key}
+                    active={choiceIsActive(choice, form.kind, form.groupId)}
+                    onClick={() => {
+                      const next = emptyForm(choice.kind);
+                      setForm((f) => ({
+                        ...next,
+                        name: f.name,
+                        inStock: f.inStock,
+                        cost: f.cost,
+                        price: f.price,
+                        receiveQty: f.receiveQty,
+                        fundSource: f.fundSource,
+                        payMethod: f.payMethod,
+                        groupId: choice.groupId,
+                      }));
+                    }}
+                  >
+                    {choice.label}
+                  </FilterChip>
+                ))}
+              </div>
+            </div>
             <label className="block">
               <FieldLabel>Tên</FieldLabel>
               <input
@@ -1546,6 +1629,30 @@ function InventoryContent() {
         }
       >
           <form id="inventory-edit-form" onSubmit={handleSaveEdit} className="space-y-3">
+            <div className="space-y-2">
+              <FieldLabel>Loại hàng</FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                {catalogChoices(groups).map((choice) => (
+                  <FilterChip
+                    key={choice.key}
+                    active={choiceIsActive(
+                      choice,
+                      editForm.kind,
+                      editForm.groupId
+                    )}
+                    onClick={() =>
+                      setEditForm((f) => ({
+                        ...f,
+                        kind: choice.kind,
+                        groupId: choice.groupId,
+                      }))
+                    }
+                  >
+                    {choice.label}
+                  </FilterChip>
+                ))}
+              </div>
+            </div>
             <label className="block">
               <FieldLabel>Tên</FieldLabel>
               <input
@@ -1604,7 +1711,7 @@ function InventoryContent() {
                 }}
               />
               <span className="text-sm font-semibold text-slate-800">
-                {editing?.kind === PRODUCT_KIND.FINISHED
+                {editForm.kind === PRODUCT_KIND.FINISHED
                   ? "Nhập theo thùng"
                   : "Nhập theo kiện"}
               </span>
@@ -1665,7 +1772,7 @@ function InventoryContent() {
                 </p>
               ) : null}
             </label>
-            {editing?.kind === PRODUCT_KIND.FINISHED ? (
+            {editForm.kind === PRODUCT_KIND.FINISHED ? (
               <label className="block">
                 <FieldLabel>
                   Giá bán / {editForm.unit || "chai"} (POS)
@@ -1739,6 +1846,16 @@ function InventoryContent() {
           </FilterChip>
         ) : null}
       </ChipRow>
+
+      {canStocktake ? (
+        <Link
+          href="/manager/stock-out"
+          className="touch-btn mb-3 h-12 w-full gap-2 bg-rose-600 text-sm font-bold text-white"
+        >
+          <PackageMinus className="h-5 w-5" aria-hidden />
+          Khai báo hao hụt
+        </Link>
+      ) : null}
 
       <ChipRow className="mb-3">
         {[
@@ -1937,13 +2054,7 @@ function InventoryContent() {
                   type="button"
                   onClick={() => {
                     setShowAdd(true);
-                    setForm(
-                      emptyForm(
-                        filter === "finished"
-                          ? PRODUCT_KIND.FINISHED
-                          : PRODUCT_KIND.INGREDIENT
-                      )
-                    );
+                    setForm(emptyForm());
                   }}
                   className="touch-btn h-12 w-full gap-2 bg-brand-700 text-white"
                 >

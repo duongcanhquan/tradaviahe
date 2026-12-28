@@ -27,6 +27,7 @@ import {
 import {
   createProductGroup,
   deleteProductGroup,
+  DEFAULT_PRODUCT_GROUPS,
   ensureDefaultProductGroups,
   groupsByIdMap,
   subscribeProductGroups,
@@ -127,7 +128,7 @@ const emptyForm = {
   cost: "",
   costMode: COST_MODE.RECIPE,
   estimatedServings: 100,
-  groupId: "drinks",
+  groupId: "",
   inStock: "0",
   active: true,
   packaging: {
@@ -275,7 +276,7 @@ function ProductsContent() {
       unit: kind === PRODUCT_KIND.INGREDIENT ? "g" : "ly",
       // Thành phẩm mặc định công thức để cost = tổng NL mỗi suất
       costMode: isFinished ? COST_MODE.RECIPE : COST_MODE.MANUAL,
-      groupId: groups[0]?.id || "drinks",
+      groupId: "",
       packaging: {
         enabled: false,
         baseUnit: kind === PRODUCT_KIND.INGREDIENT ? "g" : "ly",
@@ -653,6 +654,12 @@ function ProductsContent() {
         form.kind === PRODUCT_KIND.FINISHED &&
         form.costMode !== COST_MODE.RECIPE;
 
+      if (form.kind === PRODUCT_KIND.FINISHED && !String(form.groupId || "").trim()) {
+        showToast("Chọn loại: nguyên liệu, đồ ăn, nước uống hoặc đồ dùng", "error");
+        setSaving(false);
+        return;
+      }
+
       if (form.kind === PRODUCT_KIND.FINISHED && !boughtFinished) {
         const lines = form.recipe.filter(
           (l) =>
@@ -942,10 +949,10 @@ function ProductsContent() {
             setTab("ingredient");
             openCreate(PRODUCT_KIND.INGREDIENT);
           }}
-          className="touch-btn h-14 gap-2 bg-slate-800 px-3 text-white"
+          className="touch-btn h-14 min-w-0 gap-1.5 whitespace-nowrap bg-slate-800 !px-2 text-white"
         >
-          <Plus className="h-5 w-5" aria-hidden />
-          <span className="text-sm font-bold">Thêm nguyên liệu</span>
+          <Plus className="h-5 w-5 shrink-0" aria-hidden />
+          <span className="text-sm font-bold">Nguyên liệu</span>
         </button>
         <button
           type="button"
@@ -953,10 +960,10 @@ function ProductsContent() {
             setTab("finished");
             openCreate(PRODUCT_KIND.FINISHED);
           }}
-          className="touch-btn h-14 gap-2 bg-brand-700 px-3 text-white"
+          className="touch-btn h-14 min-w-0 gap-1.5 whitespace-nowrap bg-brand-700 !px-2 text-white"
         >
-          <Plus className="h-5 w-5" aria-hidden />
-          <span className="text-sm font-bold">Thêm món bán</span>
+          <Plus className="h-5 w-5 shrink-0" aria-hidden />
+          <span className="text-sm font-bold">Món bán</span>
         </button>
       </div>
 
@@ -1158,7 +1165,7 @@ function ProductsContent() {
                   key={row.id}
                   className="rounded-2xl bg-white px-4 py-3 ring-1 ring-slate-200"
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-col gap-2">
                     <div className="min-w-0">
                       <p className="truncate text-lg font-bold text-slate-900">
                         {row.name}
@@ -1176,14 +1183,23 @@ function ProductsContent() {
                           : ""}
                       </p>
                     </div>
-                    <div className="flex shrink-0 gap-1">
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        aria-label="Sửa món"
+                        onClick={() => openEdit(row)}
+                        className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-50 px-3 text-sm font-bold text-brand-800 ring-1 ring-brand-100"
+                      >
+                        <Pencil className="h-4 w-4" />
+                        Sửa
+                      </button>
                       {tab === "finished" ? (
                         <>
                           <button
                             type="button"
                             aria-label="Đưa lên"
                             onClick={() => handleMoveProduct(row, "up")}
-                            className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100"
+                            className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100"
                           >
                             <ArrowUp className="h-4 w-4" />
                           </button>
@@ -1191,27 +1207,18 @@ function ProductsContent() {
                             type="button"
                             aria-label="Đưa xuống"
                             onClick={() => handleMoveProduct(row, "down")}
-                            className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100"
+                            className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100"
                           >
                             <ArrowDown className="h-4 w-4" />
                           </button>
                         </>
                       ) : null}
-                      <button
-                        type="button"
-                        aria-label="Sửa món"
-                        onClick={() => openEdit(row)}
-                        className="flex h-12 items-center gap-1 rounded-xl bg-slate-100 px-3 text-sm font-bold text-slate-800"
-                      >
-                        <Pencil className="h-4 w-4" />
-                        Sửa
-                      </button>
                       {row.kind !== PRODUCT_KIND.INGREDIENT || isSuperAdmin ? (
                       <button
                         type="button"
                         aria-label="Xóa"
                         onClick={() => handleDelete(row)}
-                        className="flex h-12 w-12 items-center justify-center rounded-xl bg-rose-50 text-rose-700"
+                        className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-50 text-rose-700"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -1370,48 +1377,79 @@ function ProductsContent() {
         }
       >
           <form id="products-form" onSubmit={handleSave} className="space-y-3">
-            <ChipRow>
-              {[
-                { id: PRODUCT_KIND.INGREDIENT, label: "Nguyên liệu kho" },
-                { id: PRODUCT_KIND.FINISHED, label: "Món bán POS" },
-              ].map((k) => (
-                <FilterChip
-                  key={k.id}
-                  active={form.kind === k.id}
-                  onClick={() =>
-                    setForm((f) => {
-                      if (f.kind === k.id) return f;
-                      if (k.id === PRODUCT_KIND.INGREDIENT) {
-                        return {
-                          ...f,
-                          kind: PRODUCT_KIND.INGREDIENT,
-                          costMode: COST_MODE.MANUAL,
-                          price: "",
-                          groupId: "",
-                          recipe: [],
-                          active: true,
-                          packaging: {
-                            enabled: Boolean(f.packaging?.enabled),
-                            baseUnit: f.unit || "g",
-                          },
-                        };
-                      }
-                      return {
-                        ...f,
-                        kind: PRODUCT_KIND.FINISHED,
-                        costMode: COST_MODE.RECIPE,
-                        groupId: f.groupId || groups[0]?.id || "",
-                        packaging: { enabled: false, baseUnit: f.unit || "ly" },
-                        units: [],
-                        active: true,
-                      };
+            <div className="space-y-2">
+              <FieldLabel>Loại hàng</FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  {
+                    key: "ingredient",
+                    label: "Nguyên liệu",
+                    kind: PRODUCT_KIND.INGREDIENT,
+                    groupId: "",
+                  },
+                  ...(groups.length ? groups : DEFAULT_PRODUCT_GROUPS).map(
+                    (g) => ({
+                      key: g.id,
+                      label: g.name,
+                      kind: PRODUCT_KIND.FINISHED,
+                      groupId: g.id,
                     })
-                  }
-                >
-                  {k.label}
-                </FilterChip>
-              ))}
-            </ChipRow>
+                  ),
+                ].map((choice) => {
+                  const active =
+                    choice.kind === PRODUCT_KIND.INGREDIENT
+                      ? form.kind === PRODUCT_KIND.INGREDIENT
+                      : form.kind === PRODUCT_KIND.FINISHED &&
+                        form.groupId === choice.groupId;
+                  return (
+                    <FilterChip
+                      key={choice.key}
+                      active={active}
+                      onClick={() =>
+                        setForm((f) => {
+                          if (choice.kind === PRODUCT_KIND.INGREDIENT) {
+                            return {
+                              ...f,
+                              kind: PRODUCT_KIND.INGREDIENT,
+                              costMode: COST_MODE.MANUAL,
+                              price: "",
+                              groupId: "",
+                              recipe: [],
+                              active: true,
+                              packaging: {
+                                enabled: Boolean(f.packaging?.enabled),
+                                baseUnit: f.unit || "g",
+                              },
+                            };
+                          }
+                          if (f.kind === PRODUCT_KIND.FINISHED) {
+                            return {
+                              ...f,
+                              groupId: choice.groupId,
+                              active: true,
+                            };
+                          }
+                          return {
+                            ...f,
+                            kind: PRODUCT_KIND.FINISHED,
+                            costMode: COST_MODE.RECIPE,
+                            groupId: choice.groupId,
+                            packaging: {
+                              enabled: false,
+                              baseUnit: f.unit || "ly",
+                            },
+                            units: [],
+                            active: true,
+                          };
+                        })
+                      }
+                    >
+                      {choice.label}
+                    </FilterChip>
+                  );
+                })}
+              </div>
+            </div>
             {editingId &&
             byId[editingId]?.kind !== form.kind ? (
               <p className="alert-soft">
@@ -1529,23 +1567,6 @@ function ProductsContent() {
 
             {form.kind === PRODUCT_KIND.FINISHED ? (
               <>
-                <label className="block">
-                  <FieldLabel>Nhóm sản phẩm (POS)</FieldLabel>
-                  <select
-                    className="field-input"
-                    value={form.groupId || ""}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, groupId: e.target.value }))
-                    }
-                  >
-                    <option value="">Chưa nhóm</option>
-                    {groups.map((g) => (
-                      <option key={g.id} value={g.id}>
-                        {g.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
                 <label className="flex items-center gap-3 rounded-2xl bg-slate-50 px-3 py-3">
                   <input
                     type="checkbox"

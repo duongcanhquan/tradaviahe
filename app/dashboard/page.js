@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Landmark,
+  PieChart,
   Receipt,
   Trash2,
 } from "lucide-react";
@@ -34,8 +35,17 @@ import {
 import { deleteSaleTransaction } from "@/lib/sales";
 import { summarizeShopPnl } from "@/lib/pnl";
 import {
+  profitAfterLosses,
+  stocktakeLossValue,
+  summarizeStockOuts,
+} from "@/lib/stockOut";
+import {
+  readStockOutsInRange,
+  readStocktakesInRange,
+} from "@/lib/stockOutWrite";
+import {
   productsByIdMap,
-  refreshProductsIfStale,
+  refreshProducts,
   subscribeProducts,
 } from "@/lib/products";
 import { isGoodsIncome, sumGoodsIncomeByMethod } from "@/lib/receipts";
@@ -93,6 +103,7 @@ function DashboardContent() {
     canDeleteSales,
   } = useAuth();
   const [allTx, setAllTx] = useState([]);
+  const [lossRows, setLossRows] = useState({ stockOuts: [], stocktakes: [] });
   const [products, setProducts] = useState([]);
   const [loadingTx, setLoadingTx] = useState(false);
   const [period, setPeriod] = useState("day");
@@ -127,15 +138,15 @@ function DashboardContent() {
   };
 
   useEffect(() => {
-    // Cần cả NL + món bán để tính COGS. Chỉ kéo lại nếu cache > 30 phút.
+    // Cần cả NL + món (kể cả món ngưng bán) để bù giá vốn cho bill cũ thiếu snapshot.
     const unsubProducts = subscribeProducts(
-      (list) => setProducts(list.filter((p) => p.active !== false)),
+      (list) => setProducts(list),
       (error) => {
         console.error(error);
         showToast(firestoreErrorMessage(error, "Không tải được giá vốn"), "error");
       }
     );
-    refreshProductsIfStale().catch((error) => {
+    refreshProducts().catch((error) => {
       console.error(error);
     });
     return () => unsubProducts();
@@ -204,6 +215,17 @@ function DashboardContent() {
     const job = todayOnly
       ? loadDoisoatToday()
       : readTransactionsInRange(bounds.from, bounds.to);
+    Promise.all([
+      readStockOutsInRange(bounds.from, bounds.to),
+      readStocktakesInRange(bounds.from, bounds.to),
+    ])
+      .then(([stockOuts, stocktakes]) => {
+        if (!cancelled) setLossRows({ stockOuts, stocktakes });
+      })
+      .catch((error) => {
+        console.error(error);
+        if (!cancelled) setLossRows({ stockOuts: [], stocktakes: [] });
+      });
     job
       .then((rows) => {
         if (cancelled) return;
@@ -263,6 +285,20 @@ function DashboardContent() {
     [periodTx, productsById]
   );
 
+  const periodLosses = useMemo(() => {
+    const stockOut = summarizeStockOuts(lossRows.stockOuts);
+    const stocktakeLoss = stocktakeLossValue(lossRows.stocktakes);
+    return {
+      stockOutTotal: stockOut.total,
+      staffPaid: stockOut.paidTotal,
+      stocktakeLoss,
+      profit: profitAfterLosses(periodPnl.grossMargin, {
+        stockOutTotal: stockOut.total,
+        stocktakeLoss,
+      }),
+    };
+  }, [lossRows, periodPnl.grossMargin]);
+
   const periodTotals = useMemo(() => {
     const goods = sumGoodsIncomeByMethod(periodTx);
     const expense = periodTx
@@ -288,7 +324,11 @@ function DashboardContent() {
   }, [periodTx]);
 
   const recentIncome = useMemo(() => {
-    return periodTx.filter(isGoodsIncome);
+    // Phiếu vừa ghi chưa có timestamp server → coi là mới nhất.
+    const sortMs = (t) => txTimeMs(t) || Number.MAX_SAFE_INTEGER;
+    return periodTx
+      .filter(isGoodsIncome)
+      .sort((a, b) => sortMs(b) - sortMs(a));
   }, [periodTx]);
 
   const recentTotalPages = Math.max(
@@ -335,7 +375,7 @@ function DashboardContent() {
                   setPeriod(item.id);
                   setReportAsked(true);
                 }}
-                className={`touch-btn h-12 w-full rounded-2xl px-1 text-xs font-bold leading-tight ring-1 sm:text-sm ${
+                className={`touch-btn h-12 w-full min-w-0 whitespace-nowrap rounded-2xl !px-1 text-sm font-bold leading-tight ring-1 ${
                   active ? item.on : item.idle
                 }`}
               >
@@ -374,7 +414,7 @@ function DashboardContent() {
         {canViewInvestmentCapital ? (
           <Link
             href="/dashboard/capital"
-            className="touch-btn h-12 gap-1 border border-white/70 bg-white/45 px-1 text-xs font-bold text-brand-900 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.85)] backdrop-blur-md"
+            className="touch-btn h-12 min-w-0 gap-1.5 whitespace-nowrap border border-white/70 bg-white/45 !px-1 text-sm font-bold text-brand-900 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.85)] backdrop-blur-md"
           >
             <Landmark className="h-4 w-4 shrink-0" aria-hidden />
             Vốn
@@ -382,19 +422,37 @@ function DashboardContent() {
         ) : null}
         <Link
           href="/dashboard/monthly"
-          className="touch-btn h-12 gap-1 border border-amber-200/80 bg-amber-100/55 px-1 text-xs font-bold text-amber-950 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.8)] backdrop-blur-md"
+          className="touch-btn h-12 min-w-0 gap-1.5 whitespace-nowrap border border-amber-200/80 bg-amber-100/55 !px-1 text-sm font-bold text-amber-950 shadow-[inset_0_1px_0_rgb(255_255_255_/_0.8)] backdrop-blur-md"
         >
           <CalendarDays className="h-4 w-4 shrink-0" aria-hidden />
           {canViewDividends ? "Cổ tức" : "Theo tháng"}
         </Link>
         <Link
           href="/manager/sales"
-          className="touch-btn h-12 gap-1 border border-white/70 bg-slate-900/75 px-1 text-xs font-bold text-white shadow-[inset_0_1px_0_rgb(255_255_255_/_0.18)] backdrop-blur-md"
+          className="touch-btn h-12 min-w-0 gap-1.5 whitespace-nowrap border border-white/70 bg-slate-900/75 !px-1 text-sm font-bold text-white shadow-[inset_0_1px_0_rgb(255_255_255_/_0.18)] backdrop-blur-md"
         >
           <Receipt className="h-4 w-4 shrink-0" aria-hidden />
           Sổ bán
         </Link>
       </div>
+
+      {canViewDividends ? (
+        <Link
+          href="/dashboard/report"
+          className="mb-4 flex min-h-16 items-center gap-3 rounded-2xl bg-emerald-700 px-4 py-3 text-white shadow-soft-md active:scale-[0.99]"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
+            <PieChart className="h-5 w-5" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-bold">Báo cáo lãi</span>
+            <span className="block text-xs leading-snug text-white/80">
+              Tổng bán · tiền mặt · CK · chi quỹ · chi vốn · lãi
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-white/70" aria-hidden />
+        </Link>
+      ) : null}
 
       <section className="glass-panel mb-4 space-y-3 p-3">
         <div className="relative overflow-hidden rounded-[1.25rem] bg-gradient-to-br from-emerald-500/90 to-teal-700/90 px-5 py-6 text-white shadow-[inset_0_1px_0_rgb(255_255_255_/_0.28),0_16px_40px_rgb(6_78_59_/_0.18)] ring-1 ring-white/25 backdrop-blur-md">
@@ -462,11 +520,11 @@ function DashboardContent() {
 
       <section className="glass-panel mb-4 space-y-3 border-amber-200/70 p-3">
         <SectionHeader
-          title="Lãi theo giá vốn"
+          title="Lãi theo giá lúc bán"
           hint={
             selectedRange.shortLabel
-              ? `${selectedRange.shortLabel} · theo giá vốn hiện tại`
-              : "Theo giá vốn hiện tại trên sổ"
+              ? `${selectedRange.shortLabel} · giá bán và giá vốn đã lưu trên từng bill`
+              : "Giá bán và giá vốn đã lưu trên từng bill"
           }
         />
         <div className="grid grid-cols-2 gap-2">
@@ -481,6 +539,52 @@ function DashboardContent() {
             tone="success"
           />
         </div>
+        <div className="card-panel space-y-1.5 text-sm">
+          <div className="flex justify-between gap-2">
+            <Link
+              href="/manager/stock-out"
+              className="font-semibold text-brand-800 underline-offset-2 hover:underline"
+            >
+              Hao hụt (ngoại giao, hủy/hỏng/hết hạn)
+            </Link>
+            <span className="money font-bold text-rose-700">
+              − <Money amount={loadingTx ? 0 : periodLosses.stockOutTotal} />
+            </span>
+          </div>
+          {!loadingTx && periodLosses.staffPaid > 0 ? (
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-600">
+                Nhân viên sử dụng · đã thu giá gốc
+              </span>
+              <span className="money font-bold text-emerald-700">
+                <Money amount={periodLosses.staffPaid} />
+              </span>
+            </div>
+          ) : null}
+          <div className="flex justify-between gap-2">
+            <span className="text-slate-600">Thiếu khi kiểm kho</span>
+            <span
+              className={`money font-bold ${
+                periodLosses.stocktakeLoss < 0 ? "text-emerald-700" : "text-rose-700"
+              }`}
+            >
+              {periodLosses.stocktakeLoss < 0 ? "+ " : "− "}
+              <Money
+                amount={loadingTx ? 0 : Math.abs(periodLosses.stocktakeLoss)}
+              />
+            </span>
+          </div>
+          <div className="flex justify-between gap-2 border-t border-slate-100 pt-1.5">
+            <span className="font-bold text-slate-900">Lãi sau hao hụt</span>
+            <span
+              className={`money font-bold ${
+                periodLosses.profit < 0 ? "text-rose-700" : "text-emerald-700"
+              }`}
+            >
+              <Money amount={loadingTx ? 0 : periodLosses.profit} />
+            </span>
+          </div>
+        </div>
         {!loadingTx && periodPnl.revenue > 0 && periodPnl.cogs === 0 ? (
           <p className="alert-soft text-xs">
             Giá vốn = 0 — kiểm tra cost món (Món · công thức).
@@ -488,7 +592,7 @@ function DashboardContent() {
         ) : null}
         {!loadingTx && periodPnl.cogsEstimated ? (
           <p className="rounded-2xl bg-slate-50 px-3 py-2.5 text-xs text-slate-600 ring-1 ring-slate-100">
-            Một phần bill dùng giá vốn cũ (món đã xóa khỏi sổ).
+            Một phần bill cũ thiếu giá lúc bán nên tạm lấy giá trên sổ.
           </p>
         ) : null}
       </section>

@@ -7,7 +7,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
+  PackageMinus,
   Pencil,
+  PieChart,
   Search,
   Trash2,
   Wallet,
@@ -121,6 +123,8 @@ function ExpensesContent() {
     canAdjustShopFund,
     canDeleteShopFundEntry,
     canManageShareholderCapital,
+    canStocktake,
+    canViewDividends,
   } = useAuth();
   const [windowRows, setWindowRows] = useState([]);
   const [ledgerTick, setLedgerTick] = useState(0);
@@ -652,8 +656,8 @@ function ExpensesContent() {
         if (receiveVoidBlockedByStock(error)) {
           const force = window.confirm(
             `${error.message}\n\n` +
-              `Xóa dòng tiền ${formatCurrency(row.amount)}, trả về quỹ, và trả giá vốn về trước phiếu?\n` +
-              `Tồn giữ nguyên — chỉnh ở Kiểm kho nếu số lượng cũng sai.`
+              `Vẫn xóa phiếu ${formatCurrency(row.amount)}? Tiền trả về quỹ, giá vốn về trước phiếu,\n` +
+              `tồn trừ phần còn lại (tối đa số đã nhập, không âm).`
           );
           if (force) {
             try {
@@ -663,9 +667,9 @@ function ExpensesContent() {
                 role,
               });
               showToast(
-                released?.costRestored
-                  ? "Đã trả tiền về quỹ và trả giá vốn. Tồn không đổi."
-                  : "Đã xóa dòng tiền, quỹ đã cộng lại. Tồn không đổi.",
+                released?.removeQty > 0
+                  ? `Đã xóa phiếu · tồn −${released.removeQty} · tiền về quỹ.`
+                  : "Đã xóa phiếu, tiền về quỹ. Tồn đã hết từ trước.",
                 "success"
               );
               reloadLedger();
@@ -728,6 +732,46 @@ function ExpensesContent() {
         <p className="text-sm leading-snug text-slate-600">
           Két = nạp + thu tiền mặt − chi. Chuyển khoản không vào két.
         </p>
+        {canStocktake ? (
+          <Link
+            href="/manager/stock-out"
+            className="flex min-h-14 items-center gap-3 rounded-2xl bg-rose-50 px-4 py-3 ring-1 ring-rose-200 active:scale-[0.99]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-600 text-white">
+              <PackageMinus className="h-5 w-5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-bold text-rose-800">
+                Khai báo hao hụt
+              </span>
+              <span className="block text-xs leading-snug text-rose-700/80">
+                Nhân viên sử dụng · ngoại giao · hủy/hỏng/hết hạn
+              </span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-rose-400" aria-hidden />
+          </Link>
+        ) : null}
+        {canViewDividends ? (
+          <Link
+            href={
+              ledgerOn && dateFrom && dateTo
+                ? `/dashboard/report?from=${dateFrom}&to=${dateTo}&back=quy`
+                : "/dashboard/report?back=quy"
+            }
+            className="flex min-h-14 items-center gap-3 rounded-2xl bg-emerald-700 px-4 py-3 text-white shadow-soft-md active:scale-[0.99]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
+              <PieChart className="h-5 w-5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-bold">Báo cáo lãi</span>
+              <span className="block text-xs leading-snug text-white/80">
+                Chọn ngày · bán, chi quỹ, chi vốn, hao hụt, lãi
+              </span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-white/70" aria-hidden />
+          </Link>
+        ) : null}
         {!ledgerOn ? (
           <section className="card-panel space-y-3">
             <button
@@ -741,21 +785,21 @@ function ExpensesContent() {
               <button
                 type="button"
                 onClick={() => applyPreset("week")}
-                className="touch-btn h-12 bg-white text-sm font-bold text-slate-700 ring-1 ring-slate-200"
+                className="touch-btn h-12 min-w-0 whitespace-nowrap bg-white !px-1 text-sm font-bold text-slate-700 ring-1 ring-slate-200"
               >
                 Tuần này
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset("month")}
-                className="touch-btn h-12 bg-white text-sm font-bold text-slate-700 ring-1 ring-slate-200"
+                className="touch-btn h-12 min-w-0 whitespace-nowrap bg-white !px-1 text-sm font-bold text-slate-700 ring-1 ring-slate-200"
               >
                 Tháng này
               </button>
               <button
                 type="button"
                 onClick={() => applyPreset("all")}
-                className="touch-btn h-12 bg-violet-50 text-sm font-bold text-violet-950 ring-1 ring-violet-200"
+                className="touch-btn h-12 min-w-0 whitespace-nowrap bg-violet-50 !px-1 text-sm font-bold text-violet-950 ring-1 ring-violet-200"
               >
                 Từ đầu
               </button>
