@@ -323,7 +323,11 @@ function DashboardContent() {
   }, [periodTx]);
 
   const recentIncome = useMemo(() => {
-    return periodTx.filter(isGoodsIncome);
+    // Phiếu vừa ghi chưa có timestamp server → coi là mới nhất.
+    const sortMs = (t) => txTimeMs(t) || Number.MAX_SAFE_INTEGER;
+    return periodTx
+      .filter(isGoodsIncome)
+      .sort((a, b) => sortMs(b) - sortMs(a));
   }, [periodTx]);
 
   const recentTotalPages = Math.max(
