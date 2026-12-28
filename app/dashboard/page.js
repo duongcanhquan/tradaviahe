@@ -49,8 +49,7 @@ import {
   subscribeProducts,
 } from "@/lib/products";
 import { isGoodsIncome, sumGoodsIncomeByMethod } from "@/lib/receipts";
-import { isShopOperatingExpense } from "@/lib/expenses";
-import { shopTillBalance } from "@/lib/shopFundCloseMath";
+import { summarizeRowsForFundClose } from "@/lib/shopFundCloseMath";
 import { roleLabel } from "@/lib/roles";
 import { formatCurrency } from "@/lib/utils";
 
@@ -299,27 +298,13 @@ function DashboardContent() {
     };
   }, [lossRows, periodPnl.grossMargin]);
 
+  /** Két tiền mặt kỳ — cùng công thức với Quỹ quán (chỉ tiền mặt). */
   const periodTotals = useMemo(() => {
-    const goods = sumGoodsIncomeByMethod(periodTx);
-    const expense = periodTx
-      .filter(isShopOperatingExpense)
-      .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
-    const fundIn = periodTx
-      .filter((t) => t.type === "fund_in" && t.businessLine !== "construction")
-      .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+    const till = summarizeRowsForFundClose(periodTx);
     return {
-      cash: goods.cash,
-      banking: goods.banking,
-      income: goods.total,
-      expense,
-      fundIn,
-      /** Két kỳ = nạp + thu TM − chi (không gồm thu CK) */
-      till: shopTillBalance({
-        fundIn,
-        cashSales: goods.cash,
-        expense,
-      }),
-      profit: goods.total - expense,
+      expense: till.expense,
+      fundIn: till.fundIn,
+      till: till.balance,
     };
   }, [periodTx]);
 
@@ -492,23 +477,23 @@ function DashboardContent() {
 
         <div className="grid grid-cols-2 gap-2">
           <StatCard
-            label="Chi quỹ"
+            label="Chi từ két (TM)"
             value={loadingTx ? 0 : periodTotals.expense}
             tone="danger"
           />
           <StatCard
-            label="Tiền két"
+            label="Két tăng / giảm"
             value={loadingTx ? 0 : periodTotals.till}
             tone="brand"
           />
         </div>
         <p className="text-xs leading-snug text-slate-600">
-          Két = nạp quỹ + thu tiền mặt − chi. Thu CK (ô trên) vào vốn, không vào
-          két.
+          Két = thu bán tiền mặt + nạp quỹ tiền mặt − nhập hàng và chi tiền mặt.
+          Thu / nạp / chi bằng chuyển khoản không qua két.
           {periodTotals.fundIn > 0 ? (
             <>
               {" "}
-              Nạp quỹ kỳ này:{" "}
+              Nạp quỹ tiền mặt kỳ này:{" "}
               <span className="font-semibold text-emerald-700">
                 <Money amount={periodTotals.fundIn} />
               </span>
