@@ -42,6 +42,7 @@ export default function TillBreakdown({
   bankingSales = null,
   bankingSalesLabel = "",
   balanceLabel = "Két còn lại",
+  openingLabel = "Két tại mốc",
   className,
 }) {
   const cashSales = Number(totals?.cashSales) || 0;
@@ -52,10 +53,18 @@ export default function TillBreakdown({
   const inventory = Number(totals?.inventory) || 0;
   const spending = expense - inventory;
   const balance = Number(totals?.balance) || 0;
+  const opening = Number(totals?.opening) || 0;
   const scope = scopeLabel ? ` · ${scopeLabel}` : "";
 
   return (
     <div className={cn("card-panel space-y-1.5 !px-4 !py-3", className)}>
+      {opening !== 0 ? (
+        <Row
+          label={openingLabel}
+          amount={opening}
+          sign={opening < 0 ? "− " : ""}
+        />
+      ) : null}
       <Row label={`Thu bán tiền mặt${scope}`} amount={cashSales} sign="+ " tone="in" />
       <Row
         label={`Vốn chủ đầu tư chuyển vào${scope}`}

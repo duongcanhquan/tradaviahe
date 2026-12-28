@@ -118,7 +118,12 @@ function ReportContent() {
     stocktakes: [],
   });
   const [products, setProducts] = useState([]);
-  const [tillStart, setTillStart] = useState({ value: null, error: false });
+  const [tillStart, setTillStart] = useState({
+    value: null,
+    error: false,
+    baseline: null,
+    markAdjust: 0,
+  });
 
   useEffect(() => {
     const unsub = subscribeProducts(
@@ -169,14 +174,18 @@ function ReportContent() {
   useEffect(() => {
     if (!dateFrom) return undefined;
     let cancelled = false;
-    setTillStart({ value: null, error: false });
+    setTillStart({ value: null, error: false, baseline: null, markAdjust: 0 });
     readShopTillBefore(dateFrom)
-      .then((value) => {
-        if (!cancelled) setTillStart({ value, error: false });
+      .then(({ balance, baseline, markAdjust }) => {
+        if (!cancelled) {
+          setTillStart({ value: balance, error: false, baseline, markAdjust });
+        }
       })
       .catch((error) => {
         console.error(error);
-        if (!cancelled) setTillStart({ value: null, error: true });
+        if (!cancelled) {
+          setTillStart({ value: null, error: true, baseline: null, markAdjust: 0 });
+        }
       });
     return () => {
       cancelled = true;
@@ -189,8 +198,17 @@ function ReportContent() {
     () => buildPeriodReport({ ...data, productsById }),
     [data, productsById]
   );
+  const tillMarkDate = tillStart.baseline?.date || "";
+  const tillMarkInPeriod =
+    Boolean(tillMarkDate) && tillMarkDate > dateFrom && tillMarkDate <= dateTo;
+  const tillMarkAdjust = tillMarkInPeriod ? tillStart.markAdjust : 0;
   const tillEnd =
-    tillStart.value == null ? null : tillStart.value + report.fund.tillChange;
+    tillStart.value == null
+      ? null
+      : tillStart.value + report.fund.tillChange + tillMarkAdjust;
+  const tillMarkLabel = tillMarkDate
+    ? tillMarkDate.split("-").reverse().join("/")
+    : "";
 
   const preset = activePreset(dateFrom, dateTo);
   const rangeLabel = formatRangeLabel(dateFrom, dateTo);
@@ -426,7 +444,9 @@ function ReportContent() {
                 hint={
                   tillStart.error
                     ? "Không tính được két đầu kỳ — bấm Tải lại số liệu"
-                    : "Số dư két hết ngày trước kỳ này"
+                    : tillMarkDate && tillMarkDate <= dateFrom
+                      ? `Tính từ mốc két ${tillMarkLabel} (${formatCurrency(tillStart.baseline.amount)}) đến hết ngày trước kỳ này`
+                      : "Số dư két hết ngày trước kỳ này"
                 }
                 amount={tillStart.value ?? 0}
                 sign={(tillStart.value ?? 0) < 0 ? "− " : ""}
@@ -512,6 +532,15 @@ function ReportContent() {
                 sign={fund.tillChange < 0 ? "− " : "+ "}
                 tone={fund.tillChange < 0 ? "out" : "in"}
               />
+              {tillMarkInPeriod ? (
+                <Line
+                  label={`Điều chỉnh mốc két ${tillMarkLabel}`}
+                  hint={`Két sổ trước ${tillMarkLabel} được thay bằng số két thực lúc đó (${formatCurrency(tillStart.baseline.amount)})`}
+                  amount={tillMarkAdjust}
+                  sign={tillMarkAdjust < 0 ? "− " : "+ "}
+                  tone={tillMarkAdjust < 0 ? "out" : "in"}
+                />
+              ) : null}
               <Line
                 label="Tiền mặt ở két quán còn lại"
                 hint={

@@ -77,11 +77,14 @@ import {
 } from "@/lib/liveCollection";
 import { sumGoodsIncomeByMethod } from "@/lib/receipts";
 import {
+  applyTillBaseline,
   combineLifetimeWithMonth,
+  emptyFundTotals,
   ensurePreviousMonthShopFundClose,
   isLifetimePreset,
   lifetimeFundLabel,
   previousMonthKey,
+  readTillBaselineOffset,
   SHOP_FUND_SCAN_VERSION,
 } from "@/lib/shopFundClose";
 // combineLifetimeWithMonth also used as till-on-hand for chốt ca
@@ -107,6 +110,13 @@ function formatTxTime(t) {
   } catch {
     return t?.businessDate || "—";
   }
+}
+
+const NO_TILL_MARK = { baseline: null, offset: emptyFundTotals() };
+
+function formatMarkDate(dateInput) {
+  const [y, m, d] = String(dateInput).split("-");
+  return `${d}/${m}/${y}`;
 }
 
 const FILTERS = [
@@ -147,6 +157,7 @@ function ExpensesContent() {
   const [cashCounts, setCashCounts] = useState([]);
   /** Két lũy kế đến hôm nay (chốt tháng trước + MTD) — dùng chốt ca */
   const [tillOnHand, setTillOnHand] = useState(null);
+  const [tillMark, setTillMark] = useState(NO_TILL_MARK);
   const [tillOnHandError, setTillOnHandError] = useState(false);
   /** Ngày nghiệp vụ reactive — đổi sau nửa đêm không kẹt subscription cũ */
   const [businessDayKey, setBusinessDayKey] = useState(() => todayKey());
@@ -212,8 +223,10 @@ function ExpensesContent() {
               }
             },
           });
+          const mark = await readTillBaselineOffset();
           if (!cancelled) {
             setLifetimeClose(result.close);
+            setTillMark(mark);
             setCloseProgress("");
             if (result.rebuilt) {
               showToast(
@@ -251,9 +264,14 @@ function ExpensesContent() {
               dateTo || dateFrom
             );
             const mtd = summarizeRowsForFundClose(monthRows);
-            const hand = combineLifetimeWithMonth(result.close, mtd).balance;
+            const mark = await readTillBaselineOffset();
+            const hand = applyTillBaseline(
+              combineLifetimeWithMonth(result.close, mtd),
+              mark.offset
+            ).balance;
             if (!cancelled) {
               setLifetimeClose(result.close);
+              setTillMark(mark);
               setTillOnHand(hand);
               setTillOnHandError(false);
             }
@@ -368,12 +386,15 @@ function ExpensesContent() {
 
   const summary = useMemo(() => {
     if (!lifetimeMode) return periodTotals;
-    const combined = combineLifetimeWithMonth(lifetimeClose, periodTotals);
+    const combined = applyTillBaseline(
+      combineLifetimeWithMonth(lifetimeClose, periodTotals),
+      tillMark.offset
+    );
     return {
       ...combined,
       byCategory: periodTotals.byCategory,
     };
-  }, [lifetimeMode, lifetimeClose, periodTotals]);
+  }, [lifetimeMode, lifetimeClose, periodTotals, tillMark]);
 
   const filtered = useMemo(() => {
     let list = fundRows;
@@ -852,7 +873,13 @@ function ExpensesContent() {
 
                 <TillBreakdown
                   totals={summary}
-                  scopeLabel={lifetimeMode ? "toàn kỳ" : ""}
+                  scopeLabel={
+                    lifetimeMode
+                      ? tillMark.baseline
+                        ? `từ ${formatMarkDate(tillMark.baseline.date)}`
+                        : "toàn kỳ"
+                      : ""
+                  }
                   bankingSales={incomeByMethod.banking}
                   bankingSalesLabel={lifetimeMode ? "tháng này" : ""}
                   balanceLabel={
@@ -861,10 +888,12 @@ function ExpensesContent() {
                 />
                 <p className="text-xs leading-snug text-slate-500">
                   {lifetimeMode
-                    ? `${lifetimeFundLabel()}. Bản chốt đã khóa trên hệ thống — lần sau không tính lại. Sổ bên dưới chỉ liệt kê tháng này.`
+                    ? tillMark.baseline
+                      ? `Két tính từ mốc ${formatMarkDate(tillMark.baseline.date)} (két lúc đó ${formatCurrency(tillMark.baseline.amount)}) — phiếu trước mốc không cộng vào két. Sổ bên dưới chỉ liệt kê tháng này.`
+                      : `${lifetimeFundLabel()}. Bản chốt đã khóa trên hệ thống — lần sau không tính lại. Sổ bên dưới chỉ liệt kê tháng này.`
                     : "Két = thu bán tiền mặt + đã nạp két (gồm vốn chuyển khoản) − đã chi (nhập hàng + chi tiêu). Bán hàng chuyển khoản không vào két."}
                 </p>
-                {lifetimeMode && lifetimeClose ? (
+                {lifetimeMode && lifetimeClose && !tillMark.baseline ? (
                   <p className="text-xs leading-snug text-violet-800">
                     {(() => {
                       const prev = previousMonthKey();
