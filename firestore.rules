@@ -98,6 +98,17 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // Sổ vốn cổ đông (tên collection thật trong app). Chủ ĐT chỉ được tạo
+    // phiếu nhập hàng từ quỹ đầu tư; mọi ghi khác do Super Admin.
+    match /shareholder_capital_entries/{id} {
+      allow read: if isInvestorPlus();
+      allow create: if isSuperAdmin()
+        || (isInvestorPlus()
+          && request.resource.data.source == 'inventory_receive'
+          && request.resource.data.kind == 'expense');
+      allow update, delete: if isSuperAdmin();
+    }
+
     match /shareholder_receipts/{id} {
       allow read: if isInvestorPlus();
       allow write: if isInvestorPlus();
