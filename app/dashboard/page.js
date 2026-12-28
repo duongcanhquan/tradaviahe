@@ -16,6 +16,7 @@ import BankingByDateForm from "@/components/BankingByDateForm";
 import DateRangeFilter from "@/components/DateRangeFilter";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { Money, StatCard } from "@/components/StatusBadges";
+import TillBreakdown from "@/components/TillBreakdown";
 import { EmptyState, SectionHeader } from "@/components/ui/MobileUI";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/components/Toast";
@@ -50,7 +51,7 @@ import {
 } from "@/lib/products";
 import { isGoodsIncome, sumGoodsIncomeByMethod } from "@/lib/receipts";
 import { isShopOperatingExpense } from "@/lib/expenses";
-import { shopTillBalance } from "@/lib/shopFundCloseMath";
+import { summarizeRowsForFundClose } from "@/lib/shopFundCloseMath";
 import { roleLabel } from "@/lib/roles";
 import { formatCurrency } from "@/lib/utils";
 
@@ -301,25 +302,16 @@ function DashboardContent() {
 
   const periodTotals = useMemo(() => {
     const goods = sumGoodsIncomeByMethod(periodTx);
-    const expense = periodTx
+    const operatingExpense = periodTx
       .filter(isShopOperatingExpense)
       .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
-    const fundIn = periodTx
-      .filter((t) => t.type === "fund_in" && t.businessLine !== "construction")
-      .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+    const fund = summarizeRowsForFundClose(periodTx);
     return {
       cash: goods.cash,
       banking: goods.banking,
       income: goods.total,
-      expense,
-      fundIn,
-      /** Két kỳ = nạp + thu TM − chi (không gồm thu CK) */
-      till: shopTillBalance({
-        fundIn,
-        cashSales: goods.cash,
-        expense,
-      }),
-      profit: goods.total - expense,
+      fund,
+      profit: goods.total - operatingExpense,
     };
   }, [periodTx]);
 
@@ -490,31 +482,18 @@ function DashboardContent() {
           hint={selectedRange.shortLabel || "Theo kỳ đã chọn"}
         />
 
-        <div className="grid grid-cols-2 gap-2">
-          <StatCard
-            label="Chi quỹ"
-            value={loadingTx ? 0 : periodTotals.expense}
-            tone="danger"
+        {loadingTx ? (
+          <div className="card-panel h-40 animate-pulse bg-white/80" />
+        ) : (
+          <TillBreakdown
+            totals={periodTotals.fund}
+            bankingSales={periodTotals.banking}
+            balanceLabel="Két tăng / giảm trong kỳ"
           />
-          <StatCard
-            label="Tiền két"
-            value={loadingTx ? 0 : periodTotals.till}
-            tone="brand"
-          />
-        </div>
+        )}
         <p className="text-xs leading-snug text-slate-600">
-          Két = nạp quỹ + thu tiền mặt − chi. Thu CK (ô trên) vào vốn, không vào
-          két.
-          {periodTotals.fundIn > 0 ? (
-            <>
-              {" "}
-              Nạp quỹ kỳ này:{" "}
-              <span className="font-semibold text-emerald-700">
-                <Money amount={periodTotals.fundIn} />
-              </span>
-              .
-            </>
-          ) : null}
+          Két = thu bán tiền mặt + vốn chủ đầu tư chuyển vào quỹ (tiền mặt hoặc
+          chuyển khoản) − chi ra từ két (nhập hàng + chi tiêu).
         </p>
       </section>
 

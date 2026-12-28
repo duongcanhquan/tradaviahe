@@ -24,12 +24,13 @@ import {
   subscribeProducts,
 } from "@/lib/products";
 import { readCapitalEntriesInRange } from "@/lib/shareholderCapital";
+import { readShopTillBefore } from "@/lib/shopFundClose";
 import { STOCK_OUT_REASONS } from "@/lib/stockOut";
 import {
   readStockOutsInRange,
   readStocktakesInRange,
 } from "@/lib/stockOutWrite";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 
 const PRESETS = [
   { id: "day", label: "Hôm nay" },
@@ -117,6 +118,7 @@ function ReportContent() {
     stocktakes: [],
   });
   const [products, setProducts] = useState([]);
+  const [tillStart, setTillStart] = useState({ value: null, error: false });
 
   useEffect(() => {
     const unsub = subscribeProducts(
@@ -164,12 +166,31 @@ function ReportContent() {
     };
   }, [dateFrom, dateTo, canViewInvestmentCapital, showToast, tick]);
 
+  useEffect(() => {
+    if (!dateFrom) return undefined;
+    let cancelled = false;
+    setTillStart({ value: null, error: false });
+    readShopTillBefore(dateFrom)
+      .then((value) => {
+        if (!cancelled) setTillStart({ value, error: false });
+      })
+      .catch((error) => {
+        console.error(error);
+        if (!cancelled) setTillStart({ value: null, error: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dateFrom, tick]);
+
   const productsById = useMemo(() => productsByIdMap(products), [products]);
 
   const report = useMemo(
     () => buildPeriodReport({ ...data, productsById }),
     [data, productsById]
   );
+  const tillEnd =
+    tillStart.value == null ? null : tillStart.value + report.fund.tillChange;
 
   const preset = activePreset(dateFrom, dateTo);
   const rangeLabel = formatRangeLabel(dateFrom, dateTo);
@@ -397,64 +418,121 @@ function ReportContent() {
             </Section>
 
             <Section
-              title="Quỹ cửa hàng · két tiền mặt"
-              hint="Tiền mặt vào / ra két trong kỳ"
+              title="Két tiền mặt quán"
+              hint="Két còn lại = thu bán tiền mặt + vốn chủ đầu tư chuyển vào quỹ − nhập hàng − chi tiêu từ quỹ"
             >
               <Line
-                label="Nạp từ vốn chủ đầu tư"
-                amount={fund.fundInFromCapital}
-                sign="+ "
-                tone="in"
+                label="Két đầu kỳ"
+                hint={
+                  tillStart.error
+                    ? "Không tính được két đầu kỳ — bấm Tải lại số liệu"
+                    : "Số dư két hết ngày trước kỳ này"
+                }
+                amount={tillStart.value ?? 0}
+                sign={(tillStart.value ?? 0) < 0 ? "− " : ""}
               />
-              {fund.fundInOther > 0 ? (
-                <Line
-                  label="Nạp quỹ khác"
-                  amount={fund.fundInOther}
-                  sign="+ "
-                  tone="in"
-                />
-              ) : null}
               <Line
-                label="Thu bán tiền mặt"
+                label="(1) Thu bán hàng tiền mặt"
                 amount={fund.cashSales}
                 sign="+ "
                 tone="in"
               />
               <Line
-                label="Chi nhập hàng từ quỹ"
-                amount={fund.inventoryCash}
+                label="(2) Vốn chủ đầu tư chuyển vào quỹ"
+                hint={
+                  fund.capitalInBanking > 0
+                    ? `Gồm ${formatCurrency(fund.capitalInBanking)} chuyển khoản`
+                    : undefined
+                }
+                amount={fund.capitalIn}
+                sign="+ "
+                tone="in"
+              />
+              {fund.otherIn > 0 ? (
+                <Line
+                  label="Nạp quỹ khác"
+                  amount={fund.otherIn}
+                  sign="+ "
+                  tone="in"
+                />
+              ) : null}
+              <Line
+                label="(3) Nhập hàng từ quỹ quán"
+                hint={
+                  fund.inventoryBanking > 0
+                    ? `Gồm ${formatCurrency(fund.inventoryBanking)} chuyển khoản`
+                    : undefined
+                }
+                amount={fund.inventory}
                 sign="− "
                 tone="out"
               />
               <Line
-                label="Chi tiêu khác từ quỹ"
-                amount={fund.opexCash}
+                label="(4) Chi tiêu từ quỹ quán"
+                hint={
+                  [
+                    opexRows
+                      .filter(([, value]) => value > 0)
+                      .map(([c]) => c.label)
+                      .join(", "),
+                    fund.opexBanking > 0
+                      ? `gồm ${formatCurrency(fund.opexBanking)} chuyển khoản`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || undefined
+                }
+                amount={fund.opex}
                 sign="− "
                 tone="out"
               />
-              {fund.transferOutCash > 0 ? (
+              {fund.transferOut > 0 ? (
                 <Line
                   label="Chuyển sang quỹ XD"
-                  amount={fund.transferOutCash}
+                  amount={fund.transferOut}
                   sign="− "
                   tone="out"
                 />
               ) : null}
               <Line
+                label="Tổng chi ra từ két"
+                hint={
+                  fund.transferOut > 0
+                    ? "(3) + (4) + chuyển sang quỹ XD"
+                    : "(3) + (4)"
+                }
+                amount={fund.tillOut}
+                sign="− "
+                tone="out"
+              />
+              <Line
                 label="Két tăng / giảm trong kỳ"
+                hint="(1) + (2) − tổng chi ra từ két"
                 amount={fund.tillChange}
                 sign={fund.tillChange < 0 ? "− " : "+ "}
                 tone={fund.tillChange < 0 ? "out" : "in"}
+              />
+              <Line
+                label="Tiền mặt ở két quán còn lại"
+                hint={
+                  tillStart.value == null
+                    ? tillStart.error
+                      ? "Thiếu két đầu kỳ — chưa tính được số còn lại"
+                      : "Đang tính két đầu kỳ…"
+                    : `Két đầu kỳ ± biến động · hết ngày ${dateTo.split("-").reverse().join("/")}`
+                }
+                amount={tillEnd ?? 0}
+                sign={(tillEnd ?? 0) < 0 ? "− " : ""}
+                tone={(tillEnd ?? 0) < 0 ? "out" : "in"}
                 strong
               />
-              {fund.inventoryBanking + fund.opexBanking > 0 ? (
-                <Line
-                  label="Chi quỹ bằng chuyển khoản (không qua két)"
-                  amount={fund.inventoryBanking + fund.opexBanking}
-                  sign="− "
-                  tone="out"
-                />
-              ) : null}
+              <p className="pt-2 text-xs leading-snug text-slate-500">
+                Bán hàng chuyển khoản{" "}
+                <span className="font-semibold text-sky-700">
+                  {formatCurrency(fund.bankingSales)}
+                </span>{" "}
+                không vào két — vào sổ vốn chủ đầu tư.
+              </p>
             </Section>
 
             {canViewInvestmentCapital ? (

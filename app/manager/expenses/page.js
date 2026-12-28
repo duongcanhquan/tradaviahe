@@ -22,6 +22,7 @@ import DateRangeFilter from "@/components/DateRangeFilter";
 import PeriodPresetBar from "@/components/PeriodPresetBar";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import { Money, StatCard } from "@/components/StatusBadges";
+import TillBreakdown from "@/components/TillBreakdown";
 import { useToast } from "@/components/Toast";
 import {
   BottomSheet,
@@ -81,6 +82,7 @@ import {
   isLifetimePreset,
   lifetimeFundLabel,
   previousMonthKey,
+  SHOP_FUND_SCAN_VERSION,
 } from "@/lib/shopFundClose";
 // combineLifetimeWithMonth also used as till-on-hand for chốt ca
 import {
@@ -730,7 +732,8 @@ function ExpensesContent() {
     <AppShell title="Quỹ cửa hàng" subtitle="Két tiền mặt">
       <div className="space-y-4">
         <p className="text-sm leading-snug text-slate-600">
-          Két = nạp + thu tiền mặt − chi. Chuyển khoản không vào két.
+          Két = thu bán tiền mặt + vốn chủ đầu tư chuyển vào quỹ − nhập hàng
+          và chi tiêu từ quỹ. Bán hàng chuyển khoản không vào két (vào vốn).
         </p>
         {canStocktake ? (
           <Link
@@ -847,48 +850,19 @@ function ExpensesContent() {
                   </p>
                 ) : null}
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="card-panel !p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Thu tiền mặt
-                      {lifetimeMode ? " · toàn kỳ" : ""}
-                    </p>
-                    <p className="money mt-1 text-base font-bold text-emerald-700">
-                      <Money amount={summary.cashSales} />
-                    </p>
-                  </div>
-                  <div className="card-panel !p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Thu chuyển khoản
-                      {lifetimeMode ? " · tháng này" : ""}
-                    </p>
-                    <p className="money mt-1 text-base font-bold text-sky-700">
-                      <Money amount={incomeByMethod.banking} />
-                    </p>
-                  </div>
-                  <div className="card-panel !p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Đã chi
-                      {lifetimeMode ? " · toàn kỳ" : ""}
-                    </p>
-                    <p className="money mt-1 text-base font-bold text-rose-700">
-                      <Money amount={summary.expense} />
-                    </p>
-                  </div>
-                  <div className="card-panel !p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Đã nạp két
-                      {lifetimeMode ? " · toàn kỳ" : ""}
-                    </p>
-                    <p className="money mt-1 text-base font-bold text-emerald-700">
-                      <Money amount={summary.fundIn} />
-                    </p>
-                  </div>
-                </div>
+                <TillBreakdown
+                  totals={summary}
+                  scopeLabel={lifetimeMode ? "toàn kỳ" : ""}
+                  bankingSales={incomeByMethod.banking}
+                  bankingSalesLabel={lifetimeMode ? "tháng này" : ""}
+                  balanceLabel={
+                    lifetimeMode ? "Két còn lại" : "Két tăng / giảm trong kỳ"
+                  }
+                />
                 <p className="text-xs leading-snug text-slate-500">
                   {lifetimeMode
                     ? `${lifetimeFundLabel()}. Bản chốt đã khóa trên hệ thống — lần sau không tính lại. Sổ bên dưới chỉ liệt kê tháng này.`
-                    : "Két = nạp + thu tiền mặt − đã chi. Thu chuyển khoản không vào két."}
+                    : "Két = thu bán tiền mặt + đã nạp két (gồm vốn chuyển khoản) − đã chi (nhập hàng + chi tiêu). Bán hàng chuyển khoản không vào két."}
                 </p>
                 {lifetimeMode && lifetimeClose ? (
                   <p className="text-xs leading-snug text-violet-800">
@@ -900,7 +874,7 @@ function ExpensesContent() {
                     {" · Tháng này: "}
                     <Money amount={periodTotals.balance} />
                     {lifetimeClose.sealed &&
-                    Number(lifetimeClose.scanVersion) >= 3
+                    Number(lifetimeClose.scanVersion) >= SHOP_FUND_SCAN_VERSION
                       ? " · Đã khóa đủ"
                       : ""}
                   </p>
@@ -1195,15 +1169,31 @@ function ExpensesContent() {
                       </span>
                     </p>
                     <p>
-                      Nạp:{" "}
+                      Vốn CĐT vào:{" "}
                       <span className="font-bold text-emerald-700">
-                        <Money amount={periodSummary.fundIn} />
+                        <Money amount={periodSummary.capitalIn} />
                       </span>
                     </p>
                     <p>
-                      Chi:{" "}
+                      Chi ra từ két:{" "}
                       <span className="font-bold text-rose-700">
                         <Money amount={periodSummary.expense} />
+                      </span>
+                    </p>
+                    {periodSummary.fundIn - periodSummary.capitalIn !== 0 ? (
+                      <p>
+                        Nạp khác:{" "}
+                        <span className="font-bold text-emerald-700">
+                          <Money
+                            amount={periodSummary.fundIn - periodSummary.capitalIn}
+                          />
+                        </span>
+                      </p>
+                    ) : null}
+                    <p>
+                      Nhập hàng:{" "}
+                      <span className="font-bold text-rose-700">
+                        <Money amount={periodSummary.inventory} />
                       </span>
                     </p>
                     <p>
