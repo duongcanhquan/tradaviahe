@@ -1026,8 +1026,8 @@ function InventoryContent() {
       if (receiveVoidBlockedByStock(error)) {
         const force = window.confirm(
           `${error.message}\n\n` +
-            `Xóa dòng tiền ${formatCurrency(row.amount)}, trả về quỹ, và trả giá vốn về trước phiếu?\n` +
-            `Tồn giữ nguyên — chỉnh ở Kiểm kho nếu số lượng cũng sai.`
+            `Vẫn xóa phiếu ${formatCurrency(row.amount)}? Tiền trả về quỹ, giá vốn về trước phiếu,\n` +
+            `tồn trừ phần còn lại (tối đa ${formatUnitCount(row.receiveQty)} ${row.unit}, không âm).`
         );
         if (force) {
           try {
@@ -1037,9 +1037,9 @@ function InventoryContent() {
               role,
             });
             showToast(
-              released?.costRestored
-                ? "Đã trả tiền về quỹ và trả giá vốn. Tồn không đổi."
-                : "Đã xóa dòng tiền, quỹ đã cộng lại. Tồn không đổi.",
+              released?.removeQty > 0
+                ? `Đã xóa phiếu · tồn −${formatUnitCount(released.removeQty)} · tiền về quỹ.`
+                : "Đã xóa phiếu, tiền về quỹ. Tồn đã hết từ trước.",
               "success"
             );
             setHistoryTick((n) => n + 1);
