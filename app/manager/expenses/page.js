@@ -900,7 +900,7 @@ function ExpensesContent() {
                     {" · Tháng này: "}
                     <Money amount={periodTotals.balance} />
                     {lifetimeClose.sealed &&
-                    Number(lifetimeClose.scanVersion) >= 2
+                    Number(lifetimeClose.scanVersion) >= 3
                       ? " · Đã khóa đủ"
                       : ""}
                   </p>
