@@ -9,6 +9,7 @@ import {
   Package,
   PackagePlus,
   QrCode,
+  Settings2,
   UserCog,
   UserPlus,
   Wallet,
@@ -91,6 +92,7 @@ function SettingsContent() {
     logout,
     changePassword,
     canManageShop,
+    canManageSystem,
     canManageUsers,
     canManageEmployees,
     canOperateShop,
@@ -253,6 +255,13 @@ function SettingsContent() {
 
       <section className="mb-6 space-y-2">
         <SectionHeader title="Truy cập nhanh" />
+        {canManageSystem ? (
+          <SettingsRow
+            href="/dashboard/settings"
+            icon={Settings2}
+            title="Cấu hình · Mốc két tiền mặt"
+          />
+        ) : null}
         {canOperateShop ? (
           <SettingsRow
             icon={QrCode}

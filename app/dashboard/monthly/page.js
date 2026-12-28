@@ -421,7 +421,7 @@ function MonthlyContent() {
             className="touch-btn h-12 w-full gap-2 border border-slate-200 bg-slate-50 text-slate-800"
           >
             <Settings2 className="h-5 w-5" aria-hidden />
-            Cấu hình % quỹ đối ngoại
+            Cấu hình · mốc két · % quỹ đối ngoại
           </Link>
         ) : null}
       </section>
