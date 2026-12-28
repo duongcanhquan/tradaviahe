@@ -9,6 +9,7 @@ import {
   Loader2,
   PackageMinus,
   Pencil,
+  PieChart,
   Search,
   Trash2,
   Wallet,
@@ -123,6 +124,7 @@ function ExpensesContent() {
     canDeleteShopFundEntry,
     canManageShareholderCapital,
     canStocktake,
+    canViewDividends,
   } = useAuth();
   const [windowRows, setWindowRows] = useState([]);
   const [ledgerTick, setLedgerTick] = useState(0);
@@ -747,6 +749,27 @@ function ExpensesContent() {
               </span>
             </span>
             <ChevronRight className="h-5 w-5 shrink-0 text-rose-400" aria-hidden />
+          </Link>
+        ) : null}
+        {canViewDividends ? (
+          <Link
+            href={
+              ledgerOn && dateFrom && dateTo
+                ? `/dashboard/report?from=${dateFrom}&to=${dateTo}&back=quy`
+                : "/dashboard/report?back=quy"
+            }
+            className="flex min-h-14 items-center gap-3 rounded-2xl bg-emerald-700 px-4 py-3 text-white shadow-soft-md active:scale-[0.99]"
+          >
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
+              <PieChart className="h-5 w-5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-base font-bold">Báo cáo lãi</span>
+              <span className="block text-xs leading-snug text-white/80">
+                Chọn ngày · bán, chi quỹ, chi vốn, hao hụt, lãi
+              </span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-white/70" aria-hidden />
           </Link>
         ) : null}
         {!ledgerOn ? (

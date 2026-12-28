@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Landmark,
+  PieChart,
   Receipt,
   Trash2,
 } from "lucide-react";
@@ -434,6 +435,24 @@ function DashboardContent() {
           Sổ bán
         </Link>
       </div>
+
+      {canViewDividends ? (
+        <Link
+          href="/dashboard/report"
+          className="mb-4 flex min-h-16 items-center gap-3 rounded-2xl bg-emerald-700 px-4 py-3 text-white shadow-soft-md active:scale-[0.99]"
+        >
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/15">
+            <PieChart className="h-5 w-5" aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-bold">Báo cáo lãi</span>
+            <span className="block text-xs leading-snug text-white/80">
+              Tổng bán · tiền mặt · CK · chi quỹ · chi vốn · lãi
+            </span>
+          </span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-white/70" aria-hidden />
+        </Link>
+      ) : null}
 
       <section className="glass-panel mb-4 space-y-3 p-3">
         <div className="relative overflow-hidden rounded-[1.25rem] bg-gradient-to-br from-emerald-500/90 to-teal-700/90 px-5 py-6 text-white shadow-[inset_0_1px_0_rgb(255_255_255_/_0.28),0_16px_40px_rgb(6_78_59_/_0.18)] ring-1 ring-white/25 backdrop-blur-md">
