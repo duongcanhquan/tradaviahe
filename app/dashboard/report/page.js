@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Loader2, RefreshCw } from "lucide-react";
 import AppShell from "@/components/AppShell";
 import DateRangeFilter from "@/components/DateRangeFilter";
@@ -87,10 +88,23 @@ function Section({ title, hint, children }) {
   );
 }
 
+const DATE_INPUT = /^\d{4}-\d{2}-\d{2}$/;
+
+function initialRange(searchParams) {
+  const from = searchParams.get("from") || "";
+  const to = searchParams.get("to") || "";
+  if (DATE_INPUT.test(from) && DATE_INPUT.test(to) && from <= to) {
+    return { from, to };
+  }
+  return presetRange("month");
+}
+
 function ReportContent() {
   const { showToast } = useToast();
   const { canViewInvestmentCapital } = useAuth();
-  const initial = presetRange("month");
+  const searchParams = useSearchParams();
+  const fromFund = searchParams.get("back") === "quy";
+  const [initial] = useState(() => initialRange(searchParams));
   const [dateFrom, setDateFrom] = useState(initial.from);
   const [dateTo, setDateTo] = useState(initial.to);
   const [loading, setLoading] = useState(true);
@@ -171,11 +185,11 @@ function ReportContent() {
   return (
     <AppShell title="Báo cáo lãi" subtitle={rangeLabel}>
       <Link
-        href="/dashboard"
+        href={fromFund ? "/manager/expenses" : "/dashboard"}
         className="mb-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-bold text-brand-800"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden />
-        Về Đối soát
+        {fromFund ? "Về Quỹ quán" : "Về Đối soát"}
       </Link>
 
       <div className="space-y-4">
@@ -529,7 +543,9 @@ function ReportContent() {
 export default function ReportPage() {
   return (
     <ProtectedRoute allowRoles={["investor"]}>
-      <ReportContent />
+      <Suspense fallback={null}>
+        <ReportContent />
+      </Suspense>
     </ProtectedRoute>
   );
 }
