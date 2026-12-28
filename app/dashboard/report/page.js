@@ -10,7 +10,10 @@ import { Money } from "@/components/StatusBadges";
 import { useToast } from "@/components/Toast";
 import { useAuth } from "@/context/AuthContext";
 import { activePreset, formatRangeLabel, presetRange } from "@/lib/dateRange";
-import { expenseCategoryLabel } from "@/lib/expenses";
+import {
+  CORE_OPEX_CATEGORIES,
+  EXPENSE_CATEGORIES,
+} from "@/lib/expenseCategories";
 import { firestoreErrorMessage } from "@/lib/firestoreErrors";
 import { readAllTransactionsInRange } from "@/lib/liveCollection";
 import { buildPeriodReport } from "@/lib/periodReport";
@@ -157,9 +160,12 @@ function ReportContent() {
   const preset = activePreset(dateFrom, dateTo);
   const rangeLabel = formatRangeLabel(dateFrom, dateTo);
   const { sales, profit, fund, capital, spend } = report;
-  const opexRows = Object.entries(profit.opexByCategory).filter(
-    ([, v]) => v > 0
-  );
+  const opexRows = EXPENSE_CATEGORIES.filter(
+    (c) =>
+      c.value !== "nhập hàng" &&
+      (CORE_OPEX_CATEGORIES.includes(c.value) ||
+        (profit.opexByCategory[c.value] || 0) > 0)
+  ).map((c) => [c, profit.opexByCategory[c.value] || 0]);
   const profitTone = profit.netProfit >= 0 ? "bg-emerald-700" : "bg-rose-700";
 
   return (
@@ -228,7 +234,8 @@ function ReportContent() {
                 <Money amount={profit.netProfit} />
               </p>
               <p className="mt-2 text-xs leading-snug text-white/80">
-                Lãi gộp − hao hụt − chi vận hành. Tiền nhập hàng đã nằm trong
+                Lãi gộp − hao hụt − chi phí (quan hệ, thuê nhà, điện nước,
+                lương…). Tiền nhập hàng đã nằm trong
                 giá vốn, không trừ lần hai.
               </p>
             </section>
@@ -294,19 +301,25 @@ function ReportContent() {
                 sign={profit.stocktakeLoss < 0 ? "+ " : "− "}
                 tone={profit.stocktakeLoss < 0 ? "in" : "out"}
               />
-              {opexRows.length ? (
-                opexRows.map(([cat, value]) => (
-                  <Line
-                    key={cat}
-                    label={`Chi quỹ · ${expenseCategoryLabel(cat)}`}
-                    amount={value}
-                    sign="− "
-                    tone="out"
-                  />
-                ))
-              ) : (
-                <Line label="Chi vận hành (điện, lương…)" amount={0} sign="− " />
-              )}
+              <p className="pt-3 text-xs font-bold uppercase tracking-wide text-slate-500">
+                Chi phí phát sinh trong kỳ
+              </p>
+              {opexRows.map(([c, value]) => (
+                <Line
+                  key={c.value}
+                  label={c.label}
+                  amount={value}
+                  sign="− "
+                  tone={value > 0 ? "out" : "default"}
+                />
+              ))}
+              <Line
+                label="Tổng chi phí vận hành"
+                hint="Mọi khoản chi quỹ trong kỳ, trừ tiền nhập hàng"
+                amount={profit.opex}
+                sign="− "
+                tone="out"
+              />
               <Line
                 label="Lãi thực"
                 amount={profit.netProfit}
