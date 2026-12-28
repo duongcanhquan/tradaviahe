@@ -166,7 +166,7 @@ function ReportContent() {
       (CORE_OPEX_CATEGORIES.includes(c.value) ||
         (profit.opexByCategory[c.value] || 0) > 0)
   ).map((c) => [c, profit.opexByCategory[c.value] || 0]);
-  const profitTone = profit.netProfit >= 0 ? "bg-emerald-700" : "bg-rose-700";
+  const profitTone = profit.cashProfit >= 0 ? "bg-emerald-700" : "bg-rose-700";
 
   return (
     <AppShell title="Báo cáo lãi" subtitle={rangeLabel}>
@@ -228,16 +228,21 @@ function ReportContent() {
               )}
             >
               <p className="text-xs font-bold uppercase tracking-[0.1em] text-white/75">
-                Lãi thực · {rangeLabel}
+                Lãi theo tiền đã chi · {rangeLabel}
               </p>
               <p className="money mt-2 text-3xl font-bold leading-none">
-                <Money amount={profit.netProfit} />
+                <Money amount={profit.cashProfit} />
               </p>
               <p className="mt-2 text-xs leading-snug text-white/80">
-                Lãi gộp − hao hụt − chi phí (quan hệ, thuê nhà, điện nước,
-                lương…). Tiền nhập hàng đã nằm trong
-                giá vốn, không trừ lần hai.
+                Doanh thu − tiền nhập hàng từ quỹ − chi phí (quan hệ, thuê nhà,
+                điện nước, lương…).
               </p>
+              <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-white/15 px-3 py-2 text-sm">
+                <span className="text-white/85">Theo hàng đã bán</span>
+                <span className="money font-bold">
+                  <Money amount={profit.netProfit} />
+                </span>
+              </div>
             </section>
 
             <div className="grid grid-cols-2 gap-2">
@@ -266,8 +271,64 @@ function ReportContent() {
             </div>
 
             <Section
-              title="Lãi bao nhiêu"
-              hint="Từ doanh thu đến lãi thực, từng bước"
+              title="Lãi theo tiền đã chi"
+              hint="Trừ thẳng tiền nhập hàng và mọi khoản chi trong kỳ"
+            >
+              <Line label="Doanh thu bán hàng" amount={profit.revenue} tone="in" />
+              <Line
+                label="Nhập hàng từ quỹ"
+                amount={profit.fundInventory}
+                sign="− "
+                tone="out"
+              />
+              <p className="pt-3 text-xs font-bold uppercase tracking-wide text-slate-500">
+                Chi phí phát sinh trong kỳ
+              </p>
+              {opexRows.map(([c, value]) => (
+                <Line
+                  key={c.value}
+                  label={c.label}
+                  amount={value}
+                  sign="− "
+                  tone={value > 0 ? "out" : "default"}
+                />
+              ))}
+              <Line
+                label="Tổng chi phí vận hành"
+                amount={profit.opex}
+                sign="− "
+                tone="out"
+              />
+              <Line
+                label="Lãi theo tiền đã chi"
+                amount={profit.cashProfit}
+                sign={profit.cashProfit < 0 ? "− " : ""}
+                tone={profit.cashProfit < 0 ? "out" : "in"}
+                strong
+              />
+              {capital.inventory > 0 ? (
+                <>
+                  <Line
+                    label="Nhập hàng trực tiếp từ vốn"
+                    hint="Vốn chủ đầu tư bỏ ra mua hàng trong kỳ"
+                    amount={capital.inventory}
+                    sign="− "
+                    tone="out"
+                  />
+                  <Line
+                    label="Lãi nếu trừ cả hàng mua bằng vốn"
+                    amount={profit.cashProfitWithCapital}
+                    sign={profit.cashProfitWithCapital < 0 ? "− " : ""}
+                    tone={profit.cashProfitWithCapital < 0 ? "out" : "in"}
+                    strong
+                  />
+                </>
+              ) : null}
+            </Section>
+
+            <Section
+              title="Lãi theo hàng đã bán · tham khảo"
+              hint="Chỉ tính tiền hàng của món đã bán ra; hàng còn tồn chưa trừ"
             >
               <Line label="Doanh thu bán hàng" amount={profit.revenue} tone="in" />
               <Line
@@ -301,32 +362,24 @@ function ReportContent() {
                 sign={profit.stocktakeLoss < 0 ? "+ " : "− "}
                 tone={profit.stocktakeLoss < 0 ? "in" : "out"}
               />
-              <p className="pt-3 text-xs font-bold uppercase tracking-wide text-slate-500">
-                Chi phí phát sinh trong kỳ
-              </p>
-              {opexRows.map(([c, value]) => (
-                <Line
-                  key={c.value}
-                  label={c.label}
-                  amount={value}
-                  sign="− "
-                  tone={value > 0 ? "out" : "default"}
-                />
-              ))}
               <Line
-                label="Tổng chi phí vận hành"
-                hint="Mọi khoản chi quỹ trong kỳ, trừ tiền nhập hàng"
+                label="Chi phí vận hành (như trên)"
                 amount={profit.opex}
                 sign="− "
                 tone="out"
               />
               <Line
-                label="Lãi thực"
+                label="Lãi theo hàng đã bán"
                 amount={profit.netProfit}
                 sign={profit.netProfit < 0 ? "− " : ""}
                 tone={profit.netProfit < 0 ? "out" : "in"}
                 strong
               />
+              <p className="pt-2 text-xs leading-snug text-slate-500">
+                Hai số lãi chênh nhau vì tiền nhập hàng trong kỳ khác giá vốn
+                của món đã bán: hàng nhập còn tồn chưa bán, hàng tồn từ kỳ
+                trước hoặc mua bằng vốn được bán ra trong kỳ, và hao hụt.
+              </p>
             </Section>
 
             <Section

@@ -447,7 +447,7 @@ function DashboardContent() {
           <span className="min-w-0 flex-1">
             <span className="block text-base font-bold">Báo cáo lãi</span>
             <span className="block text-xs leading-snug text-white/80">
-              Tổng bán · tiền mặt · CK · chi quỹ · chi vốn · lãi thực
+              Tổng bán · tiền mặt · CK · chi quỹ · chi vốn · lãi
             </span>
           </span>
           <ChevronRight className="h-5 w-5 shrink-0 text-white/70" aria-hidden />
